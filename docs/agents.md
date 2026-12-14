@@ -238,3 +238,36 @@ application's real ones, while tests pass their own.
 
 `python -m scripts.check_agents [--ticker INFY --market NSE --period 1Y]` (from `backend/`)
 runs each agent alone with real provider data and prints a status table.
+
+## LangGraph Supervisor: errors, state and validation (Module 7)
+
+Package `backend/app/supervisor/` (langgraph 1.3.3, pinned). The Supervisor only coordinates,
+validates, retries, detects conflicts and consolidates; it never analyses data or writes the report.
+
+**Error kinds** (`errors.py`, `classify_exception`):
+
+| kind | typical cause | retried? |
+| --- | --- | --- |
+| transient | timeout, network error, HTTP 429/5xx, provider unavailable, LLM transport error | yes, up to `SUPERVISOR_MAX_RETRIES` (2) |
+| invalid_output | output fails Pydantic validation / bad LLM JSON / required content missing | once |
+| empty_output | no output, or "completed" with no metrics and no findings | once |
+| invalid_input | unknown symbol (`SECURITY_NOT_FOUND`), bad market, HTTP 400/422 | no |
+| data_unavailable | provider has no data (HTTP 404, `ProviderNoDataError`) | no, reported as unavailable |
+| internal | any other exception (a bug) | no |
+
+Messages are reduced to one line, secrets redacted, max 300 characters.
+
+**Timing:** each agent attempt is limited to `AGENT_TIMEOUT_SECONDS` (120 s). Backoff before retry
+1 and 2: `SUPERVISOR_BACKOFF_SECONDS` = 1 s, 3 s (the last value repeats).
+
+**State** (`state.py`, `ResearchState`): keys written by the parallel Fundamental / Technical /
+News nodes have reducers (`agent_status`, `errors`, `retry_count`, `validation` merge per agent;
+`warnings` concatenate), so parallel updates do not raise `InvalidUpdateError`.
+
+**Validation** (`validation.py`, `validate_agent_output`): empty → `empty_output`; wrong type or
+schema error → `invalid_output` with field paths; agent-reported `failed` is not valid; then
+per-agent content: Fundamental needs an `ok` metric or explained gaps; Technical needs SMA, EMA,
+RSI and MACD entries (`ok`, or `insufficient_data` with a reason) and a trend (or an explained
+trend_slope); News needs articles (or a data gap explaining none), each with source_name, url and
+published_at; Risk needs historical_volatility and maximum_drawdown (value or explained null) and
+exactly 3 scenarios. A `partial` output is valid with a warning.
