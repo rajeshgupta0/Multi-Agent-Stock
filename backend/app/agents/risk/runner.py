@@ -12,7 +12,7 @@ from app.agents.common.runtime import RunnerDeps, default_runner_deps, resolve_s
 from app.agents.common.schemas import AgentRequest, UpstreamOutputs
 from app.agents.risk.agent import RiskAgent
 from app.agents.risk.schemas import RiskConfig, RiskInput, RiskOutput
-from app.services import agent_inputs, fundamentals, research_inputs
+from app.services import agent_inputs, research_inputs
 
 logger = structlog.get_logger(__name__)
 
@@ -48,13 +48,14 @@ async def run_risk_agent(
             db, deps.registry, security, req.analysis_period
         )
         sector, industry = security.sector, security.industry
-        try:  # the stored/cached company profile has the sector used for sector risks
-            profile = await fundamentals.get_profile(db, deps.registry, security)
-            if profile.profile is not None:
-                sector = profile.profile.sector or sector
-                industry = profile.profile.industry or industry
-        except Exception as exc:  # no profile: sector risks report "sector not available"
-            logger.info("risk_runner_profile_unavailable", error=type(exc).__name__)
+        company = None
+        try:  # Module 2 statements (financial risks) and profile (sector risks), both cached
+            company = await agent_inputs.company_fundamentals(db, deps.registry, security)
+            if company.profile is not None:
+                sector = company.profile.sector or sector
+                industry = company.profile.industry or industry
+        except Exception as exc:  # no statements: financial risks report "cannot confirm"
+            logger.info("risk_runner_statements_unavailable", error=type(exc).__name__)
     history = data.history
     agent_input = RiskInput(
         security=agent_inputs.security_ref(security),
@@ -71,6 +72,7 @@ async def run_risk_agent(
         fundamental=upstream.fundamental,
         technical=upstream.technical,
         news=upstream.news,
+        statements=company,
         agent_errors=upstream_errors(upstream),
         as_of=deps.now().date(),
         config=config or RiskConfig(),

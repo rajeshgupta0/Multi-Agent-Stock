@@ -1,9 +1,11 @@
-"""Alternative scenarios: 2-3 qualitative "if … then …" descriptions built ONLY from the risk
-flags, conflicts and events given. No probabilities, price targets or advice.
+"""Alternative scenarios (Module 6, G): exactly three, Positive / Negative / Uncertain.
 
-With an LLM, each scenario is validated: it must cite at least one provided id, introduce no
-number that is not in the provided findings, and contain no probability, target or advice
-language. Otherwise (or without an LLM) deterministic templates are used.
+Drivers are chosen deterministically from evidence already in the Risk output (financial-risk
+statuses, trend, news sentiment, supported sector risks, drawdown level, conflicts, missing
+information). Each driver cites the item it comes from. The LLM only turns a scenario's drivers
+into 2-3 plain sentences; its text is rejected (and the template used instead) when it adds a
+number not in the drivers' evidence, or uses probability, forecast ("will"), target or advice
+language. Every scenario carries the label "Hypothetical scenario, not a forecast."
 """
 
 from __future__ import annotations
@@ -12,172 +14,250 @@ import json
 import re
 
 import structlog
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from app.agents.risk.schemas import CrossAgentConflict, RiskFlag, Scenario
+from app.agents.risk.qualitative import Signals
+from app.agents.risk.schemas import (
+    ConflictingFinding,
+    FinancialRisk,
+    InformationIssue,
+    MaximumDrawdown,
+    RiskConfig,
+    Scenario,
+    ScenarioDriver,
+    SectorRiskAssessment,
+)
 from app.llm.client import LLMClient, LLMError
 from app.llm.guardrails import assert_no_new_numbers, extract_numbers
 from app.llm.prompts import load_prompt
 
 logger = structlog.get_logger(__name__)
 
-MAX_SCENARIOS = 3
+KINDS = ("positive", "negative", "uncertain")
+TITLES = {
+    "positive": "Positive scenario",
+    "negative": "Negative scenario",
+    "uncertain": "Uncertain scenario",
+}
+MAX_DRIVERS = 4
 BANNED = re.compile(
-    r"(%|\bprobab\w*|\bchance\b|\blikelihood\b|\bodds\b|\bprice target\b|\btarget price\b"
-    r"|\bbuy\b|\bsell\b|\bhold\b|\brecommend\w*|\bwill (?:rise|fall|increase|decrease|outperform|underperform)\b)",
+    r"(%|\bprobab\w*|\bchance\b|\blikel\w*|\bodds\b|\bforecast\w*|\bpredict\w*|\bwill\b"
+    r"|\bexpect\w*|\bprice target\b|\btarget price\b|\btarget\b|\bbuy\b|\bsell\b|\bhold\b"
+    r"|\brecommend\w*|\bshould invest\w*)",
     re.IGNORECASE,
 )
+NO_EVIDENCE = ScenarioDriver(
+    text="no company-specific evidence in the data points this way",
+    source_id="no_evidence",
+    evidence="none of the computed findings supports this direction",
+)
 
-TEMPLATES: dict[str, tuple[str, str]] = {
-    "declining_margins": (
-        "If the margin decline continues",
-        "If margins kept falling as they did in the latest annual figures, profitability measures "
-        "would weaken further; if the decline reversed, this concern would ease.",
-    ),
-    "high_debt_to_equity": (
-        "If debt stays high relative to equity",
-        "If borrowing remained high relative to equity, the company would stay more exposed to "
-        "higher financing costs; reducing debt would lower that exposure.",
-    ),
-    "low_interest_coverage": (
-        "If interest coverage stays low",
-        "If operating income continued to cover interest only narrowly, a fall in income or a rise "
-        "in interest costs would put more pressure on the company's finances.",
-    ),
-    "negative_fcf": (
-        "If free cash flow stays negative",
-        "If the company kept spending more cash than its operations generate, it would rely more on "
-        "existing cash or new funding; a return to positive free cash flow would reduce that need.",
-    ),
-    "negative_earnings": (
-        "If losses continue",
-        "If the company remained loss-making, earnings-based measures would stay unavailable or "
-        "negative; a return to profit would change that picture.",
-    ),
-    "high_volatility": (
-        "If price swings stay as large as in the past",
-        "If the stock kept moving as much as it has historically, short-term price changes would "
-        "remain large in both directions.",
-    ),
-    "severe_drawdown": (
-        "If the stock stays below its earlier peak",
-        "If prices remained below the earlier peak, the drawdown would persist; a recovery to the "
-        "peak would close it.",
-    ),
+POSITIVE_TEXT = {
+    "increasing_debt": "debt does not keep rising",
+    "declining_revenue_profitability": "revenue and margins hold up",
+    "reduced_cash_flow": "operating cash flow stays healthy",
+    "weak_financial_stability": "the balance sheet stays stable",
+    "increasing_operating_expenses": "costs stay in line with revenue",
+}
+NEGATIVE_TEXT = {
+    "increasing_debt": "debt keeps rising",
+    "declining_revenue_profitability": "revenue or margins keep falling",
+    "reduced_cash_flow": "cash flow keeps weakening",
+    "weak_financial_stability": "financial stability weakens further",
+    "increasing_operating_expenses": "costs keep growing faster than revenue",
 }
 
 
-class ScenarioDraft(BaseModel):
-    title: str
-    description: str
-    based_on: list[str] = Field(default_factory=list)
-
-
-class ScenarioDrafts(BaseModel):
-    scenarios: list[ScenarioDraft]
-
-
-def template_scenarios(
-    flags: list[RiskFlag], conflicts: list[CrossAgentConflict], events: list[dict[str, str]]
-) -> list[Scenario]:
-    out: list[Scenario] = []
-    for e in events:
-        if e.get("type") == "acquisition_merger" and len(out) < MAX_SCENARIOS:
-            out.append(
-                Scenario(
-                    title="If the reported acquisition or merger closes",
-                    description=(
-                        f"News reports a deal ('{e['title']}'). If it closed, the company's size, debt "
-                        "and business mix could change; if it did not, these reports would not apply. "
-                        f"Status: {e.get('confirmation', 'unknown')}."
-                    ),
-                    based_on=[e["id"]],
+def build_drivers(
+    *,
+    financial: list[FinancialRisk],
+    signals: Signals,
+    sector: SectorRiskAssessment | None,
+    drawdown: MaximumDrawdown | None,
+    volatility_label: str | None,
+    conflicts: list[ConflictingFinding],
+    issues: list[InformationIssue],
+    cfg: RiskConfig,
+) -> dict[str, list[ScenarioDriver]]:
+    pos: list[ScenarioDriver] = []
+    neg: list[ScenarioDriver] = []
+    unc: list[ScenarioDriver] = []
+    for r in financial:
+        if r.status == "not_identified" and r.id in POSITIVE_TEXT:
+            pos.append(ScenarioDriver(text=POSITIVE_TEXT[r.id], source_id=r.id, evidence=r.reason))
+        elif r.status == "identified" and r.id in NEGATIVE_TEXT:
+            neg.append(ScenarioDriver(text=NEGATIVE_TEXT[r.id], source_id=r.id, evidence=r.reason))
+        elif r.status == "cannot_confirm":
+            unc.append(
+                ScenarioDriver(
+                    text=f"{r.name.lower()} cannot be confirmed with the data available",
+                    source_id=r.id,
+                    evidence=r.reason,
                 )
             )
-            break
-    for f in flags:
-        if f.id in TEMPLATES and len(out) < MAX_SCENARIOS:
-            title, text = TEMPLATES[f.id]
-            out.append(Scenario(title=title, description=text, based_on=[f.id]))
-    for c in conflicts:
-        if len(out) >= MAX_SCENARIOS:
-            break
-        out.append(
-            Scenario(
-                title=f"If the signals keep pointing different ways ({c.title.lower()})",
-                description=(
-                    f"{c.finding_a.statement} {c.finding_b.statement} If both persisted, the picture "
-                    "would remain mixed; a change in either would resolve the tension in one direction."
-                ),
-                based_on=[c.rule_id],
+    if signals.trend == "upward":
+        pos.append(
+            ScenarioDriver(
+                text="the upward price trend continues",
+                source_id="technical_trend",
+                evidence="Technical trend classified as upward.",
             )
         )
-    return out
+    elif signals.trend == "downward":
+        neg.append(
+            ScenarioDriver(
+                text="the downward price trend continues",
+                source_id="technical_trend",
+                evidence="Technical trend classified as downward.",
+            )
+        )
+    score = signals.news_score
+    if score is not None and score > cfg.news_positive_threshold:
+        pos.append(
+            ScenarioDriver(
+                text="news coverage stays positive",
+                source_id="news_sentiment",
+                evidence=f"Recency-weighted news sentiment {score:.2f}.",
+            )
+        )
+    elif score is not None and score < cfg.news_negative_threshold:
+        neg.append(
+            ScenarioDriver(
+                text="news coverage stays negative",
+                source_id="news_sentiment",
+                evidence=f"Recency-weighted news sentiment {score:.2f}.",
+            )
+        )
+    if sector is not None:
+        for s in sector.items:
+            if s.status == "supported_by_news":
+                neg.append(
+                    ScenarioDriver(
+                        text=f"{s.category} pressures reported in the news grow",
+                        source_id=s.id,
+                        evidence=f"{s.theme} Article: {s.articles[0].title}"
+                        if s.articles
+                        else s.theme,
+                    )
+                )
+    if drawdown is not None and drawdown.downside_risk_level == "high":
+        neg.append(
+            ScenarioDriver(
+                text="prices stay far below their earlier peak",
+                source_id="maximum_drawdown",
+                evidence=f"Maximum drawdown {drawdown.max_drawdown_pct:.2f}% ({drawdown.recovery_status}).",
+            )
+        )
+    if volatility_label == "relatively low":
+        pos.append(
+            ScenarioDriver(
+                text="price swings stay relatively small",
+                source_id="historical_volatility",
+                evidence="Volatility labelled relatively low.",
+            )
+        )
+    elif volatility_label == "relatively high":
+        unc.append(
+            ScenarioDriver(
+                text="large price swings continue in both directions",
+                source_id="historical_volatility",
+                evidence="Volatility labelled relatively high.",
+            )
+        )
+    for c in conflicts:
+        unc.append(
+            ScenarioDriver(
+                text=f"signals keep pointing in different directions ({c.topic.lower()})",
+                source_id=c.id,
+                evidence=f"{c.finding_a.statement} {c.finding_b.statement}",
+            )
+        )
+    for i in issues:
+        if i.kind in ("unverifiable", "unavailable"):
+            unc.append(
+                ScenarioDriver(
+                    text=f"{i.title.lower()} stays unresolved", source_id=i.id, evidence=i.detail
+                )
+            )
+    return {
+        "positive": pos[:MAX_DRIVERS] or [NO_EVIDENCE],
+        "negative": neg[:MAX_DRIVERS] or [NO_EVIDENCE],
+        "uncertain": unc[:MAX_DRIVERS] or [NO_EVIDENCE],
+    }
 
 
-def _valid(d: ScenarioDraft, ids: set[str], allowed_numbers: list[float]) -> bool:
-    text = f"{d.title} {d.description}"
-    if not d.based_on or not set(d.based_on) <= ids:
+def _join(texts: list[str]) -> str:
+    return texts[0] if len(texts) == 1 else ", ".join(texts[:-1]) + " and " + texts[-1]
+
+
+def template_text(kind: str, drivers: list[ScenarioDriver]) -> str:
+    if drivers == [NO_EVIDENCE]:
+        return (
+            f"No company-specific evidence in the data available points to a {kind} scenario. "
+            "This does not rule one out; it only means none of the computed findings supports it."
+        )
+    what = _join([d.text for d in drivers])
+    tail = {
+        "positive": "the company's position would look stronger than in the data today.",
+        "negative": "pressure on the company's finances or share price would increase.",
+        "uncertain": "the overall picture would stay mixed and difficult to interpret.",
+    }[kind]
+    return f"Suppose {what}. In that case {tail} This is one possible path built from the findings listed, not a forecast."
+
+
+def template_scenarios(drivers: dict[str, list[ScenarioDriver]]) -> list[Scenario]:
+    return [
+        Scenario(
+            title=TITLES[k],
+            kind=k,  # type: ignore[arg-type]
+            description=template_text(k, drivers[k]),
+            drivers=drivers[k],
+            based_on=[d.source_id for d in drivers[k] if d.source_id != "no_evidence"],
+        )
+        for k in KINDS
+    ]
+
+
+class ScenarioTexts(BaseModel):
+    positive: str
+    negative: str
+    uncertain: str
+
+
+def valid_text(text: str, drivers: list[ScenarioDriver]) -> bool:
+    if not text.strip() or BANNED.search(text):
         return False
-    if BANNED.search(text):
+    sentences = [s for s in re.split(r"[.!?]+\s", text.strip()) if s.strip()]
+    if not 1 <= len(sentences) <= 4:
         return False
-    return assert_no_new_numbers(text, allowed_numbers).ok
+    allowed = [v for d in drivers for _raw, v in extract_numbers(f"{d.text} {d.evidence}")]
+    return assert_no_new_numbers(text, allowed).ok
 
 
 async def generate_scenarios(
-    llm: LLMClient | None,
-    company: str,
-    flags: list[RiskFlag],
-    conflicts: list[CrossAgentConflict],
-    events: list[dict[str, str]],
+    llm: LLMClient | None, company: str, drivers: dict[str, list[ScenarioDriver]]
 ) -> tuple[list[Scenario], list[str]]:
-    templates = template_scenarios(flags, conflicts, events)
-    findings = (
-        [{"id": f.id, "title": f.title, "detail": f.detail} for f in flags if not f.general]
-        + [
-            {
-                "id": c.rule_id,
-                "title": c.title,
-                "detail": f"{c.finding_a.statement} {c.finding_b.statement}",
-            }
-            for c in conflicts
-        ]
-        + [
-            {
-                "id": e["id"],
-                "title": e["title"],
-                "detail": f"{e['type']}; {e.get('confirmation', '')}",
-            }
-            for e in events
-        ]
-    )
-    if llm is None or not findings:
-        return templates, []
-    ids = {x["id"] for x in findings}
-    allowed = [v for x in findings for _raw, v in extract_numbers(f"{x['title']} {x['detail']}")]
+    scenarios = template_scenarios(drivers)
+    if llm is None:
+        return scenarios, []
+    payload = {k: [{"driver": d.text, "evidence": d.evidence} for d in drivers[k]] for k in KINDS}
     user = (
-        f"Write 2 or 3 short alternative scenarios for {company}, each of the form 'If … then …', "
-        "using ONLY the findings below. Each scenario must list in based_on the ids of the findings "
-        "it uses. Describe what would change qualitatively. Do not give probabilities, likelihoods, "
-        "percentages, price targets, predictions of price direction, or any buy/sell/hold language. "
-        "Do not add facts or numbers that are not in the findings.\nFindings:\n"
-        + json.dumps(findings, ensure_ascii=False)
+        f"For {company}, write each of the three hypothetical scenarios below in 2-3 plain "
+        "sentences, using ONLY its drivers. Describe what would be different if the drivers held. "
+        "Do not use numbers that are not in the evidence, percentages, probabilities, the word "
+        "'will', forecasts, price targets, or buy/sell/hold language.\nScenarios:\n"
+        + json.dumps(payload, ensure_ascii=False)
     )
     try:
-        result = await llm.complete_structured(load_prompt("risk"), user, ScenarioDrafts)
+        result = await llm.complete_structured(load_prompt("risk"), user, ScenarioTexts)
     except LLMError as exc:
         logger.warning("risk_scenarios_llm_failed", error=str(exc)[:200])
-        return templates, [f"LLM scenarios unavailable ({type(exc).__name__}); templates used."]
-    good = [
-        Scenario(
-            title=d.title.strip(),
-            description=d.description.strip(),
-            based_on=d.based_on,
-            method="llm",
-        )
-        for d in result.value.scenarios
-        if _valid(d, ids, allowed)
-    ][:MAX_SCENARIOS]
-    if len(good) < 2:
-        return templates, ["LLM scenarios failed validation; template scenarios used."]
-    return good, []
+        return scenarios, [f"LLM scenarios unavailable ({type(exc).__name__}); templates used."]
+    warnings: list[str] = []
+    for s in scenarios:
+        text = getattr(result.value, str(s.kind)).strip()
+        if valid_text(text, s.drivers):
+            s.description, s.method = text, "llm"
+        else:
+            warnings.append(f"LLM {s.kind} scenario failed validation; template used.")
+    return scenarios, warnings

@@ -19,6 +19,17 @@ import { Card, Skeleton } from '@/features/stock/common'
 import { PeriodSelector } from '@/features/stock/OverviewTab'
 import { formatDate, formatDateTime } from '@/lib/format'
 
+import {
+  ConflictingFindingsPanel,
+  DrawdownCard,
+  FinancialRisksPanel,
+  OverallRiskPanel,
+  ScenarioCards,
+  SectorRisksPanel,
+  UncertaintyPanel,
+  VolatilityPanel,
+} from './RiskSections'
+
 const RiskCharts = lazy(() => import('./RiskCharts'))
 
 export const RISK_STALE_MS = 60 * 60_000
@@ -272,6 +283,27 @@ export function RiskTab({
             </div>
           )}
 
+          {out.overall_risk && (
+            <Card title="Overall risk level">
+              <OverallRiskPanel overall={out.overall_risk} />
+            </Card>
+          )}
+
+          {(out.historical_volatility || out.maximum_drawdown) && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              {out.historical_volatility && (
+                <Card title="Historical volatility">
+                  <VolatilityPanel hv={out.historical_volatility} />
+                </Card>
+              )}
+              {out.maximum_drawdown && (
+                <Card title="Maximum drawdown">
+                  <DrawdownCard md={out.maximum_drawdown} currency={out.security.currency} />
+                </Card>
+              )}
+            </div>
+          )}
+
           <Card title="Risk charts">
             <Suspense fallback={<Skeleton className="h-72 w-full" />}>
               <RiskCharts output={out} />
@@ -326,19 +358,43 @@ export function RiskTab({
             </div>
           </Card>
 
-          <Card title="Risk flags">
-            <FlagsSection flags={out.risk_flags} />
+          {out.financial_risks && out.financial_risks.length > 0 && (
+            <Card title="Financial risks">
+              <FinancialRisksPanel risks={out.financial_risks} />
+            </Card>
+          )}
+
+          {out.sector_risks && (
+            <Card title="Sector risks">
+              <SectorRisksPanel sector={out.sector_risks} />
+            </Card>
+          )}
+
+          <Card title={out.financial_risks ? 'Market and data flags' : 'Risk flags'}>
+            <FlagsSection
+              flags={
+                out.financial_risks
+                  ? out.risk_flags.filter((f) => f.category !== 'financial' && f.category !== 'sector')
+                  : out.risk_flags
+              }
+            />
           </Card>
 
-          <Card title="Cross-agent conflicts">
+          <Card title="Conflicting findings across agents">
             <p className="mb-2 text-xs text-slate-600 dark:text-slate-400">
               Shown side by side and not resolved: each finding is valid for what it measures.
             </p>
-            <ConflictsTable output={out} />
+            {out.conflicting_findings ? (
+              <ConflictingFindingsPanel items={out.conflicting_findings} />
+            ) : (
+              <ConflictsTable output={out} />
+            )}
           </Card>
 
-          <Card title="Scenarios to consider">
-            {out.scenarios.length === 0 ? (
+          <Card title="Alternative scenarios">
+            {out.scenarios.some((s) => s.kind) ? (
+              <ScenarioCards scenarios={out.scenarios} />
+            ) : out.scenarios.length === 0 ? (
               <p className="text-sm text-slate-600 dark:text-slate-400">
                 No scenarios were generated.
               </p>
@@ -361,6 +417,15 @@ export function RiskTab({
               targets.
             </p>
           </Card>
+
+          {out.uncertainty && (
+            <Card title="What is known, uncertain and missing">
+              <UncertaintyPanel
+                uncertainty={out.uncertainty}
+                issues={out.missing_or_outdated ?? []}
+              />
+            </Card>
+          )}
 
           <Card title="Summary and limitations">
             <p className="text-sm" data-testid="risk-summary">

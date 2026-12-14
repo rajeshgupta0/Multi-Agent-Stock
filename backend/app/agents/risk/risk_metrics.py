@@ -190,3 +190,125 @@ def trading_days_between(start: date, end: date) -> int:
         return 0
     one = timedelta(days=1)
     return int(np.busday_count(start + one, end + one))
+
+
+# ------------------------------------------------------------------ Module 6: volatility (A)
+
+
+@dataclass(frozen=True)
+class VolatilityStats:
+    n_returns: int
+    period_start: date
+    period_end: date
+    daily_std_log: float  # fraction, ddof=1
+    annualised_log: float  # %, the main HV figure
+    daily_std_simple: float  # fraction, ddof=1
+    annualised_simple: float  # %
+
+
+def volatility_stats(close: pd.Series) -> VolatilityStats | None:
+    """Daily std (ddof=1) of log and of simple returns over the whole series, and each
+    annualised as daily_std x sqrt(252) x 100. Needs 3 closes (2 returns). The log-return
+    figure is the Technical agent's own implementation (ind.period_volatility)."""
+    log_r = ind.log_returns(close).dropna()
+    simple_r = simple_returns(close)
+    if len(log_r) < 2:
+        return None
+    annual_log = ind.period_volatility(close)
+    if annual_log is None:
+        return None
+    daily_log = float(log_r.std(ddof=1))
+    daily_simple = float(simple_r.std(ddof=1))
+    root = math.sqrt(TRADING_DAYS_PER_YEAR)
+    return VolatilityStats(
+        n_returns=len(log_r),
+        period_start=close.index[0],
+        period_end=close.index[-1],
+        daily_std_log=daily_log,
+        annualised_log=annual_log,
+        daily_std_simple=daily_simple,
+        annualised_simple=daily_simple * root * 100,
+    )
+
+
+def own_median_hv(close: pd.Series, window: int, days: int) -> tuple[float | None, str | None]:
+    """Median of the `window`-day rolling HV (log returns, annualised %) over the last `days`
+    closes of the series: the stock's own recent typical volatility."""
+    roll = ind.rolling_volatility(close.iloc[-days:] if len(close) > days else close, window)
+    roll = roll.dropna()
+    if roll.empty:
+        return None, f"needs {window + 1} valid closes for a {window}-day rolling volatility"
+    return float(roll.median()), None
+
+
+def aligned_benchmark_hv(
+    stock_close: pd.Series, bench_close: pd.Series
+) -> tuple[float | None, int]:
+    """Benchmark HV over the SAME dates as the stock: benchmark closes on the stock's trading
+    dates (inner join), then the same log-return method. Returns (HV %, closes used)."""
+    joined = pd.concat({"s": stock_close, "b": bench_close}, axis=1, join="inner").dropna()
+    joined = joined.sort_index()
+    if len(joined) < 3:
+        return None, len(joined)
+    return ind.period_volatility(joined["b"]), len(joined)
+
+
+def volatility_label(
+    hv: float | None,
+    benchmark_hv: float | None,
+    own_median: float | None,
+    high_ratio: float,
+    low_ratio: float,
+) -> tuple[str | None, str | None, str]:
+    """Label rule (docs/calculations.md): compare with the benchmark HV when available,
+    otherwise with the stock's own 1-year median rolling HV.
+    ratio > high_ratio: "relatively high"; ratio < low_ratio: "relatively low"; else "moderate".
+    Returns (label, basis, reason)."""
+    if hv is None:
+        return None, None, "volatility not available"
+    if benchmark_hv is not None and benchmark_hv > 0:
+        ref, basis, what = benchmark_hv, "benchmark", "the benchmark index over the same dates"
+    elif own_median is not None and own_median > 0:
+        ref, basis = own_median, "own_history"
+        what = "the stock's own 1-year median rolling volatility (benchmark not available)"
+    else:
+        return None, None, "no benchmark and no own-history reference available"
+    ratio = hv / ref
+    if ratio > high_ratio:
+        label = "relatively high"
+    elif ratio < low_ratio:
+        label = "relatively low"
+    else:
+        label = "moderate"
+    reason = (
+        f"{hv:.2f}% vs {ref:.2f}% for {what}: ratio {ratio:.2f} "
+        f"(high above {high_ratio:.2f}, low below {low_ratio:.2f})"
+    )
+    return label, basis, reason
+
+
+# ------------------------------------------------------------------ Module 6: drawdown (B)
+
+
+def mdd_pct(peak: float, trough: float) -> float:
+    """MDD % = ((Trough - Previous Peak) / Previous Peak) x 100. 1000 -> 800 gives -20.0."""
+    return (trough - peak) / peak * 100
+
+
+def current_drawdown_pct(close: pd.Series) -> float | None:
+    """From the highest close in the period to the latest close, %."""
+    if close.empty:
+        return None
+    return mdd_pct(float(close.max()), float(close.iloc[-1]))
+
+
+def downside_risk_level(mdd: float | None, high_pct: float, moderate_pct: float) -> str | None:
+    """ "high" if MDD is worse than high_pct (default -30%), "moderate" if worse than
+    moderate_pct (default -15%), otherwise "low"."""
+    if mdd is None:
+        return None
+    if mdd < high_pct:
+        return "high"
+    if mdd < moderate_pct:
+        return "moderate"
+    return "low"

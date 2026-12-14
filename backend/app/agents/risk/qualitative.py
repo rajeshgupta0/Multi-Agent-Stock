@@ -1,5 +1,7 @@
-"""Qualitative risk rules: financial flags from the Fundamental output, general sector themes,
-cross-agent conflicts, missing/outdated information and the data-confidence score.
+"""Shared qualitative helpers: structured signals from the other agents (used by the conflict
+rules in conflicts.py and the scenario drivers), legacy information flags, the flat sector-theme
+list and the data-confidence score. Financial risks: financial_risks.py; sector risks:
+sector_risks.py; conflicts: conflicts.py; missing information: data_checks.py.
 
 Every threshold comes from RiskConfig and is documented in docs/calculations.md →
 "Risk metrics". Conflicts are listed with both sides; none is resolved.
@@ -7,14 +9,8 @@ Every threshold comes from RiskConfig and is documented in docs/calculations.md 
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from functools import lru_cache
-from pathlib import Path
-from typing import Any
-
-import yaml
 
 from app.agents.common.schemas import AgentOutputBase
 from app.agents.fundamental.schemas import FundamentalOutput, HistoryRow
@@ -22,15 +18,12 @@ from app.agents.news_sentiment.schemas import NewsSentimentOutput
 from app.agents.risk.risk_metrics import trading_days_between
 from app.agents.risk.schemas import (
     ConfidenceComponent,
-    CrossAgentConflict,
     DataConfidence,
-    Evidence,
     RiskConfig,
     RiskFlag,
 )
 from app.agents.technical.schemas import TechnicalOutput
 
-SECTOR_FILE = Path(__file__).resolve().parent / "sector_risks.yaml"
 GENERAL_LABEL = "General sector consideration, not a company-specific finding."
 
 
@@ -47,115 +40,15 @@ def _fmt(v: float, digits: int = 2) -> str:
     return f"{v:,.{digits}f}"
 
 
-# ------------------------------------------------------------------ financial flags
-
-
-def financial_flags(f: FundamentalOutput | None, cfg: RiskConfig) -> list[RiskFlag]:
-    if f is None or f.status == "failed":
-        return []
-    flags: list[RiskFlag] = []
-    de = _metric_value(f, "debt_to_equity")
-    if de is not None and de > cfg.debt_to_equity_high:
-        flags.append(
-            RiskFlag(
-                id="high_debt_to_equity",
-                category="financial",
-                severity="high" if de > 2 * cfg.debt_to_equity_high else "medium",
-                title="High debt relative to equity",
-                detail=f"Debt-to-equity is {_fmt(de)}, above the {_fmt(cfg.debt_to_equity_high, 1)} threshold.",
-                evidence=[f"debt_to_equity={_fmt(de)}"],
-            )
-        )
-    ic = _metric_value(f, "interest_coverage")
-    if ic is not None and ic < cfg.interest_coverage_low:
-        flags.append(
-            RiskFlag(
-                id="low_interest_coverage",
-                category="financial",
-                severity="high" if ic < 1 else "medium",
-                title="Low interest coverage",
-                detail=(
-                    f"Operating income covers interest expense {_fmt(ic)} times, below the "
-                    f"{_fmt(cfg.interest_coverage_low, 1)} threshold."
-                ),
-                evidence=[f"interest_coverage={_fmt(ic)}"],
-            )
-        )
-    fcf = _row(f, "free_cash_flow")
-    if fcf is not None:
-        recent = [p for p in fcf.values[: cfg.negative_fcf_years]]
-        if len(recent) == cfg.negative_fcf_years and all(
-            p.value is not None and p.value < 0 for p in recent
-        ):
-            flags.append(
-                RiskFlag(
-                    id="negative_fcf",
-                    category="financial",
-                    severity="medium",
-                    title=f"Negative free cash flow for {cfg.negative_fcf_years} or more years",
-                    detail=(
-                        "Free cash flow was negative in each of the latest "
-                        f"{cfg.negative_fcf_years} annual periods."
-                    ),
-                    evidence=[f"free_cash_flow {p.period_end.isoformat()}" for p in recent],
-                )
-            )
-    declining = [
-        name
-        for name in ("gross_margin", "operating_margin", "net_margin")
-        if (row := _row(f, name)) is not None and row.direction == "declining"
-    ]
-    if declining:
-        flags.append(
-            RiskFlag(
-                id="declining_margins",
-                category="financial",
-                severity="medium" if len(declining) >= 2 else "low",
-                title="Declining margins",
-                detail="Latest annual "
-                + ", ".join(d.replace("_", " ") for d in declining)
-                + " declined versus the prior year.",
-                evidence=declining,
-            )
-        )
-    ni = _row(f, "net_income")
-    latest_ni = ni.values[0].value if ni is not None and ni.values else None
-    if latest_ni is not None and latest_ni < 0:
-        flags.append(
-            RiskFlag(
-                id="negative_earnings",
-                category="financial",
-                severity="high",
-                title="Negative earnings",
-                detail=f"Net income for {ni.values[0].period_end.isoformat()} was negative.",  # type: ignore[union-attr]
-                evidence=["net_income"],
-            )
-        )
-    return flags
-
-
-# ------------------------------------------------------------------ sector themes
-
-
-@lru_cache
-def load_sector_risks(path: str = str(SECTOR_FILE)) -> list[dict[str, Any]]:
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    entries = data.get("sectors", [])
-    if not isinstance(entries, list):
-        raise ValueError("sector_risks.yaml: 'sectors' must be a list")
-    return [e for e in entries if isinstance(e, dict)]
-
-
 def sector_themes(sector: str | None, industry: str | None) -> tuple[str | None, list[str]]:
-    entries = load_sector_risks()
-    for field in (industry, sector):
-        if not field:
-            continue
-        low = field.lower()
-        for e in entries:
-            if any(str(m).lower() in low for m in e.get("match", [])):
-                return str(e.get("name")), [str(t) for t in e.get("themes", [])]
-    return None, []
+    """Flat list of the matched sector's themes (all five categories), for the legacy
+    `sector_considerations` field. The structured view is app.agents.risk.sector_risks."""
+    from app.agents.risk.sector_risks import CATEGORIES, match_sector
+
+    entry = match_sector(sector, industry)
+    if entry is None:
+        return None, []
+    return str(entry["name"]), [str(t["theme"]) for c in CATEGORIES for t in entry["risks"][c]]
 
 
 # ------------------------------------------------------------------ cross-agent conflicts
@@ -201,123 +94,6 @@ def signals(
         elif dirs and all(d == "improving" for d in dirs.values()):
             profitability = "improving"
     return Signals(trend, rsi, rsi_name, overbought, oversold, news_score, profitability, evidence)
-
-
-Rule = tuple[str, str, Callable[[Signals, RiskConfig], tuple[Evidence, Evidence] | None]]
-
-
-def _trend_ev(s: Signals) -> Evidence:
-    return Evidence(
-        agent="technical",
-        statement=f"Price trend is classified as {s.trend}.",
-        metrics={"trend": s.trend},
-    )
-
-
-def _news_ev(s: Signals) -> Evidence:
-    tone = "positive" if (s.news_score or 0) > 0 else "negative"
-    return Evidence(
-        agent="news_sentiment",
-        statement=f"Recent news sentiment is {tone} (recency-weighted score {_fmt(s.news_score or 0)}).",
-        metrics={"sentiment_score": s.news_score},
-    )
-
-
-def _profit_ev(s: Signals) -> Evidence:
-    return Evidence(
-        agent="fundamental",
-        statement=f"Profitability (operating and net margin) is {s.profitability} versus the prior year.",
-        metrics=s.profitability_evidence,
-    )
-
-
-def _rsi_ev(s: Signals, zone: str) -> Evidence:
-    return Evidence(
-        agent="technical",
-        statement=f"{s.rsi_name or 'RSI'} is {_fmt(s.rsi or 0, 1)}, in the commonly used {zone} zone.",
-        metrics={s.rsi_name or "rsi": s.rsi},
-    )
-
-
-CONFLICT_RULES: list[Rule] = [
-    (
-        "trend_up_vs_profit_down",
-        "Upward price trend while profitability is declining",
-        lambda s, c: (
-            (_trend_ev(s), _profit_ev(s))
-            if s.trend == "upward" and s.profitability == "declining"
-            else None
-        ),
-    ),
-    (
-        "trend_down_vs_profit_up",
-        "Downward price trend while profitability is improving",
-        lambda s, c: (
-            (_trend_ev(s), _profit_ev(s))
-            if s.trend == "downward" and s.profitability == "improving"
-            else None
-        ),
-    ),
-    (
-        "news_positive_vs_trend_down",
-        "Positive news sentiment while the price trend is downward",
-        lambda s, c: (
-            (_news_ev(s), _trend_ev(s))
-            if s.news_score is not None
-            and s.news_score > c.news_positive_threshold
-            and s.trend == "downward"
-            else None
-        ),
-    ),
-    (
-        "news_negative_vs_trend_up",
-        "Negative news sentiment while the price trend is upward",
-        lambda s, c: (
-            (_news_ev(s), _trend_ev(s))
-            if s.news_score is not None
-            and s.news_score < c.news_negative_threshold
-            and s.trend == "upward"
-            else None
-        ),
-    ),
-    (
-        "rsi_overbought_vs_news_negative",
-        "Overbought RSI while news sentiment is negative",
-        lambda s, c: (
-            (_rsi_ev(s, "overbought"), _news_ev(s))
-            if s.rsi is not None
-            and s.overbought is not None
-            and s.rsi >= s.overbought
-            and s.news_score is not None
-            and s.news_score < c.news_negative_threshold
-            else None
-        ),
-    ),
-    (
-        "rsi_oversold_vs_news_positive",
-        "Oversold RSI while news sentiment is positive",
-        lambda s, c: (
-            (_rsi_ev(s, "oversold"), _news_ev(s))
-            if s.rsi is not None
-            and s.oversold is not None
-            and s.rsi <= s.oversold
-            and s.news_score is not None
-            and s.news_score > c.news_positive_threshold
-            else None
-        ),
-    ),
-]
-
-
-def cross_agent_conflicts(s: Signals, cfg: RiskConfig) -> list[CrossAgentConflict]:
-    out: list[CrossAgentConflict] = []
-    for rule_id, title, check in CONFLICT_RULES:
-        hit = check(s, cfg)
-        if hit is not None:
-            out.append(
-                CrossAgentConflict(rule_id=rule_id, title=title, finding_a=hit[0], finding_b=hit[1])
-            )
-    return out
 
 
 # ------------------------------------------------------------------ missing / outdated

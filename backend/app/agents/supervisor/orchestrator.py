@@ -473,6 +473,7 @@ async def _execute(
             fundamental=outputs.get("fundamental"),  # type: ignore[arg-type]
             technical=outputs.get("technical"),  # type: ignore[arg-type]
             news=outputs.get("news_sentiment"),  # type: ignore[arg-type]
+            statements=inputs.company,
             agent_errors={k: v for k, v in agent_errors.items() if v},
             as_of=deps.now().date(),
             config=RiskConfig(),

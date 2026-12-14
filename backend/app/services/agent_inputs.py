@@ -65,6 +65,7 @@ def _statement_set(resp: FinancialsResponse | None, reason: str | None = None) -
     return StatementSet(
         available=True,
         reported_currency=resp.reported_currency,
+        provenance=_provenance(resp.provenance),
         periods=[
             StatementPeriodData(
                 fiscal_period_end=p.fiscal_period_end,

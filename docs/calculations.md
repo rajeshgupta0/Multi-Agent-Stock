@@ -293,9 +293,12 @@ score (1 − 0.5 + 0) / 1.75 = 0.2857.
 
 ## Risk metrics
 
-Implementation: `backend/app/agents/risk/risk_metrics.py` (pure functions) and
-`qualitative.py`. Tests: `backend/tests/unit/test_risk.py`. All metrics describe the past
-price series; none is a forecast.
+Implementation: `backend/app/agents/risk/` — `risk_metrics.py` (pure functions),
+`financial_risks.py`, `sector_risks.py` + `sector_risks.yaml`, `conflicts.py`,
+`data_checks.py`, `scenarios.py`, `assessment.py`. Tests: `backend/tests/unit/test_risk.py`,
+`backend/tests/unit/test_risk_module6.py`. Independent check: `backend/scripts/verify_risk.py`
+(plain loops vs the agent on real INFY bars, tolerance 1e-9; results in
+`docs/verification-report.md`). All metrics describe the past price series; none is a forecast.
 
 ### Quantitative
 
@@ -319,39 +322,160 @@ VaR 45.05%, CVaR 48%.
 Benchmarks: NIFTY 50 (`^NSEI`, INR) for NSE/BSE; S&P 500 (`^GSPC`, USD) for NYSE/Nasdaq,
 fetched through the provider registry with provenance.
 
+### Historical volatility section (Module 6, A)
+
+| Output | Formula |
+| --- | --- |
+| Log return (main figure) | ln(Cₜ / Cₜ₋₁) |
+| Simple return (also reported) | Cₜ / Cₜ₋₁ − 1 |
+| `daily_std` | sample std (ddof=1) of the daily log returns over the whole selected period |
+| `annualised_hv` | daily_std × √252 × 100 (the Technical agent's `period_volatility`, imported, not re-implemented) |
+| `daily_std_simple`, `annualised_hv_simple` | the same with simple returns |
+| `rolling_20d`, `rolling_60d` | the same over the last 20 / 60 log returns (series kept for charting) |
+| `benchmark_hv` | the benchmark's HV over the **same dates** (inner join of both close series on date); same currency only |
+| `own_median_hv` | median of the 20-day rolling HV over the last 252 closes |
+
+**Label rule** (`hv_high_ratio` 1.25, `hv_low_ratio` 0.75): ratio = HV / reference, where the
+reference is the benchmark HV when available, otherwise the stock's own 1-year median rolling HV
+(the output says which basis was used). ratio > 1.25 → "relatively high"; ratio < 0.75 →
+"relatively low"; otherwise "moderate". No reference available → no label.
+
+### Maximum drawdown section (Module 6, B)
+
+MDD % = ((Trough − Previous Peak) / Previous Peak) × 100, where Previous Peak is the running
+maximum close before the trough. Example (unit test): 1000 → 800 gives −20.00%.
+
+- `recovery_date`: first close on or after the trough that is ≥ the previous peak; otherwise
+  "not recovered within the period".
+- `drawdown_duration_days`: calendar days from the peak to the recovery date (or to the last
+  bar when not recovered).
+- `current_drawdown_pct`: (latest close − highest close in the period) / highest close × 100.
+- `underwater_pct`: the drawdown series in % for charting.
+- **Historical downside risk level**: MDD below −30% (`mdd_high_pct`) → high; below −15%
+  (`mdd_moderate_pct`) → moderate; otherwise low.
+
+### Financial risks (Module 6, C)
+
+Data: Module 2 annual statements (newest first; each value carries the statement's source and
+retrieved_at), falling back to the Fundamental agent's history rows. Series stop at the first
+missing year, so comparisons are always between adjacent fiscal years.
+
+| Risk | Checks (any check firing = identified) | Severity |
+| --- | --- | --- |
+| Increasing debt | total debt rose in each of the last 2 years (3 periods needed); debt-to-equity > 2.0 | medium; high if D/E > 4.0 |
+| Declining revenue or profitability | revenue YoY < 0; operating margin fell in each of the last 2 years; net margin fell in each of the last 2 years | medium; high if ≥ 2 checks fire |
+| Reduced cash flow | operating cash flow lower than the prior year; latest free cash flow < 0 | medium |
+| Weak financial stability | current ratio < 1; interest coverage (operating income / interest expense) < 1.5; total equity < 0 | medium; high if coverage < 1 or equity < 0 |
+| Increasing operational expenses | operating expenses (revenue − operating income; no SG&A line is mapped) grew faster than revenue in the latest year | low; medium if revenue also fell |
+
+Status: **identified** if any check fired; **not_identified** if none fired and at least one
+check could be evaluated (unevaluated checks are listed); **cannot_confirm** if no check could
+be evaluated, with the reason (e.g. "operating cash flow not available"). Never assumed. If the
+Fundamental agent and statements are both unavailable: "Fundamental analysis unavailable;
+financial risks could not be assessed."
+
+### Sector risks (Module 6, D)
+
+`sector_risks.yaml` lists, per sector profile (industry matched first, then sector), one theme
+in each of five categories: regulation changes, competition, customer demand, economic
+conditions, technology change. A theme is **supported_by_news** when a News-agent article has
+one of the category's event types (regulation → `regulatory_legal`; customer demand →
+`guidance`, `layoffs_restructuring`; economic conditions → `guidance`, `credit_rating`;
+technology change → `product_launch`) or a whole-word keyword match in its headline/summary
+(up to 3 article links kept). Otherwise **general_sector_consideration**, labelled as not
+company-specific evidence. Unknown sector: "sector not available, sector risks cannot be
+assessed".
+
 ### Thresholds (`RiskConfig`, all overridable per request)
 
-| Flag | Rule | Severity |
+| Setting / flag | Rule | Severity |
 | --- | --- | --- |
 | High historical volatility | annualised volatility > 40% | medium |
 | Large peak-to-trough decline | MDD < −30% | medium; high below −60% |
 | Larger moves than the benchmark | beta > 1.3 | low |
-| High debt to equity | debt-to-equity > 2.0 | medium; high above 4.0 |
-| Low interest coverage | operating income / interest expense < 1.5 | medium; high below 1.0 |
-| Negative free cash flow | negative in each of the latest 2 annual periods | medium |
-| Declining margins | gross / operating / net margin direction "declining" (latest vs prior year) | low; medium if ≥ 2 margins |
-| Negative earnings | latest annual net income < 0 | high |
-| Stale prices | last bar more than 3 trading days (weekdays; holidays not excluded) before today | medium |
-| Outdated statements | latest statement period ended more than 15 months before today | medium |
+| Debt to equity | > 2.0 (`debt_to_equity_high`) | see financial risks |
+| Interest coverage | < 1.5 (`interest_coverage_low`) | see financial risks |
+| Stale prices | last bar more than 3 trading days (weekdays) before as-of | medium |
+| Outdated statements | latest fiscal period end more than 15 months before as-of | medium |
 | No news | the News agent found no relevant item | low |
 | Failed / missing agent | an input agent failed or did not run | medium |
 
-Sector themes come from `backend/app/agents/risk/sector_risks.yaml` (industry matched first,
-then sector) and are always labelled as general sector considerations, never company findings.
+### Conflicting findings (Module 6, E: the Risk agent's view)
 
-### Cross-agent conflict rules
+Rules compare structured fields only. Both findings are kept with their evidence; nothing is
+resolved and no side is treated as correct. News thresholds: score > 0.2 positive, < −0.2
+negative. RSI zones use the Technical agent's configured bands (70 / 30).
 
-Both sides are listed with their evidence; no winner is picked. News thresholds: score > 0.2
-positive, < −0.2 negative. RSI zones use the Technical agent's configured bands (70 / 30).
+| Rule | Type | Finding A | Finding B |
+| --- | --- | --- | --- |
+| `trend_up_vs_profit_down` | divergent_signals | technical trend upward | operating and net margin both declining |
+| `trend_down_vs_profit_up` | divergent_signals | technical trend downward | margins improving |
+| `trend_up_vs_news_negative` | divergent_signals | trend upward | news score < −0.2 |
+| `trend_down_vs_news_positive` | divergent_signals | trend downward | news score > 0.2 |
+| `profit_up_vs_news_negative` | divergent_signals | margins improving | news score < −0.2 |
+| `profit_down_vs_news_positive` | divergent_signals | margins declining | news score > 0.2 |
+| `rsi_overbought_vs_negative_news` | divergent_signals | RSI ≥ overbought band | negative corporate events, or news score < −0.2 |
+| `rsi_oversold_vs_news_positive` | divergent_signals | RSI ≤ oversold band | news score > 0.2 |
+| `latest_price_mismatch` | contradiction | Technical latest close | Fundamental valuation price, same date, differing by > 1% |
 
-| Rule | Finding A | Finding B |
-| --- | --- | --- |
-| `trend_up_vs_profit_down` | technical trend upward | operating and net margin both declining |
-| `trend_down_vs_profit_up` | technical trend downward | operating and net margin both improving |
-| `news_positive_vs_trend_down` | news score > 0.2 | trend downward |
-| `news_negative_vs_trend_up` | news score < −0.2 | trend upward |
-| `rsi_overbought_vs_news_negative` | RSI ≥ overbought band | news score < −0.2 |
-| `rsi_oversold_vs_news_positive` | RSI ≤ oversold band | news score > 0.2 |
+"divergent_signals" = different aspects of the company point in different directions (normal,
+not an error). "contradiction" is used only when the same fact differs, above a tolerance.
+
+### Missing or outdated information (Module 6, F)
+
+| Check | Rule |
+| --- | --- |
+| Upstream agent unavailable | its output is missing or failed (e.g. "Fundamental analysis unavailable; financial risks could not be assessed.") |
+| Upstream data gaps | every `data_gaps` entry of the three agents (first 15 listed) |
+| Incomplete history | bars < 90% of the period's trading days (1M 21, 3M 63, 6M 126, 1Y 252, 3Y 756, 5Y 1260) |
+| Price gaps | more than 5 weekdays missing between consecutive bars |
+| Low quality | price validation score < 80 |
+| Stale prices | last bar > 3 trading days before as-of |
+| Outdated statements | latest fiscal period end > 15 months before as-of → "Financial assessment is based on older information (FY ending …)" |
+| Old news | no article in the last 30 days; articles older than 30 days listed |
+| News without URL / date | articles with an empty URL or no publication date |
+| Unverifiable | corporate events with verification "unverified", or with conflicting reports |
+
+### Alternative scenarios (Module 6, G)
+
+Always exactly three: Positive, Negative, Uncertain. Drivers are picked deterministically
+(max 4 each), each citing the finding it comes from:
+
+- Positive: financial risks not identified; upward trend; news score > 0.2; volatility
+  relatively low.
+- Negative: identified financial risks; downward trend; news score < −0.2; sector risks
+  supported by news; high downside risk level.
+- Uncertain: financial risks that cannot be confirmed; volatility relatively high; conflicting
+  findings; unverified or unavailable information.
+- No driver → "no company-specific evidence in the data points this way".
+
+The LLM only phrases each scenario in 2–3 sentences. Its text is rejected (template used) if it
+contains a number not in the drivers' evidence, a percentage, probability/likelihood words,
+"will", forecast/prediction words, a price target, or buy/sell/hold language. Every scenario
+carries "Hypothetical scenario, not a forecast."
+
+### Uncertainty and limitations (Module 6, H)
+
+`known` = computed facts with their source; `uncertain` = conflicts, unverifiable news,
+financial risks that cannot be confirmed, sentiment-model disagreements, own-history-only
+volatility label, general (unsupported) sector themes; `missing` = the missing / outdated items
+above. Standard limitations always included: past prices do not guarantee future performance;
+some financial data may be unavailable; news sentiment may not reflect the market's reaction;
+agents may disagree; external conditions can change unexpectedly.
+
+### Overall risk level (Module 6, I)
+
+| Component | Points |
+| --- | --- |
+| Volatility label | relatively high 2, moderate 1, relatively low or not available 0 |
+| Downside risk level (MDD) | high 2, moderate 1, low or not available 0 |
+| Identified financial risks | high 2, medium 1, low 0 each; capped at 4 |
+| Sector risks supported by news | 1 each; capped at 2 |
+
+Total 0–10: ≥ 6 (`overall_high_points`) → **high**; ≥ 3 (`overall_moderate_points`) →
+**moderate**; otherwise **low**. The breakdown is shown with the level. The LLM explanation
+uses only the numbers in the structured output (numbers guardrail on); without an LLM a
+template states the reason for every identified risk.
 
 ### Data confidence (0–100)
 

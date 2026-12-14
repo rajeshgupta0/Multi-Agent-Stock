@@ -96,7 +96,8 @@ class FixtureProvider(MarketDataProvider):
                 industry=d["profile"].get("industry"),
             )
             for (sym, ex), d in self._data.items()
-            if ex in exchanges and (q in sym.lower() or q in str(d["profile"].get("name", "")).lower())
+            if ex in exchanges
+            and (q in sym.lower() or q in str(d["profile"].get("name", "")).lower())
         ]
         if not matches:
             raise ProviderNoDataError(NAME, "no match")
@@ -141,7 +142,9 @@ class FixtureProvider(MarketDataProvider):
             self._prov(d, "prices"),
         )
 
-    def _statement(self, security: SecurityRef, name: str, period: StatementPeriod) -> ProviderResult[StatementFrame]:
+    def _statement(
+        self, security: SecurityRef, name: str, period: StatementPeriod
+    ) -> ProviderResult[StatementFrame]:
         d = self._get(security)
         doc = d.get(name)
         if doc is None:
