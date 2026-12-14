@@ -1,0 +1,35 @@
+{
+  "_fixture": "SYNTHETIC TEST FIXTURE - invented headlines in GDELT DOC artlist format, not real news",
+  "articles": [
+    {
+      "url": "http://example-wire.test/markets/infosys-results?id=42&utm_campaign=x",
+      "url_mobile": "",
+      "title": "Infosys shares rise after quarterly results beat estimates",
+      "seendate": "20261202T064500Z",
+      "socialimage": "",
+      "domain": "example-wire.test",
+      "language": "English",
+      "sourcecountry": "India"
+    },
+    {
+      "url": "https://another.example.test/infosys-expands-campus",
+      "url_mobile": "",
+      "title": "Infosys expands development campus in Mysuru",
+      "seendate": "20261125T080000Z",
+      "socialimage": "",
+      "domain": "another.example.test",
+      "language": "English",
+      "sourcecountry": "India"
+    },
+    {
+      "url": "https://unrelated.example.test/cricket",
+      "url_mobile": "",
+      "title": "Cricket team announces squad for the tour",
+      "seendate": "20261201T080000Z",
+      "socialimage": "",
+      "domain": "unrelated.example.test",
+      "language": "English",
+      "sourcecountry": "India"
+    }
+  ]
+}

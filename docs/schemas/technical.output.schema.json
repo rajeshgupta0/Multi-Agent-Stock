@@ -1,0 +1,657 @@
+{
+  "$defs": {
+    "ChartData": {
+      "properties": {
+        "dates": {
+          "items": {
+            "format": "date",
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "markers": {
+          "items": {
+            "$ref": "#/$defs/ChartMarker"
+          },
+          "title": "Markers",
+          "type": "array"
+        },
+        "rsi_bands": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Rsi Bands",
+          "type": "object"
+        },
+        "series": {
+          "additionalProperties": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "title": "Series",
+          "type": "object"
+        },
+        "units": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Units",
+          "type": "object"
+        }
+      },
+      "required": [
+        "dates",
+        "series"
+      ],
+      "title": "ChartData",
+      "type": "object"
+    },
+    "ChartMarker": {
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "panel": {
+          "enum": [
+            "price",
+            "macd"
+          ],
+          "title": "Panel",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "date",
+        "kind",
+        "panel",
+        "value",
+        "label"
+      ],
+      "title": "ChartMarker",
+      "type": "object"
+    },
+    "CrossoverOut": {
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "sessions_ago": {
+          "title": "Sessions Ago",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "date",
+        "kind",
+        "sessions_ago"
+      ],
+      "title": "CrossoverOut",
+      "type": "object"
+    },
+    "DataGap": {
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "impact": {
+          "title": "Impact",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "reason",
+        "impact"
+      ],
+      "title": "DataGap",
+      "type": "object"
+    },
+    "Exchange": {
+      "enum": [
+        "NSE",
+        "BSE",
+        "NYSE",
+        "NASDAQ"
+      ],
+      "title": "Exchange",
+      "type": "string"
+    },
+    "Finding": {
+      "properties": {
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral",
+            "mixed"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "detail",
+        "direction",
+        "confidence"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "MethodologyEntry": {
+      "properties": {
+        "formula": {
+          "title": "Formula",
+          "type": "string"
+        },
+        "indicator": {
+          "title": "Indicator",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "period": {
+          "title": "Period",
+          "type": "string"
+        }
+      },
+      "required": [
+        "indicator",
+        "formula",
+        "period"
+      ],
+      "title": "MethodologyEntry",
+      "type": "object"
+    },
+    "MetricValue": {
+      "properties": {
+        "formula": {
+          "title": "Formula",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "default": "ok",
+          "enum": [
+            "ok",
+            "unavailable",
+            "insufficient_data",
+            "invalid_input"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit",
+        "formula"
+      ],
+      "title": "MetricValue",
+      "type": "object"
+    },
+    "Provenance": {
+      "properties": {
+        "as_of_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of Date"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source",
+        "retrieved_at"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "SecurityRef": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "exchange": {
+          "$ref": "#/$defs/Exchange"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "exchange",
+        "currency"
+      ],
+      "title": "SecurityRef",
+      "type": "object"
+    },
+    "TechnicalConfig": {
+      "additionalProperties": false,
+      "description": "User-overridable parameters, each within bounds.",
+      "properties": {
+        "ema_periods": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Ema Periods",
+          "type": "array"
+        },
+        "macd_fast": {
+          "default": 12,
+          "maximum": 50,
+          "minimum": 2,
+          "title": "Macd Fast",
+          "type": "integer"
+        },
+        "macd_signal": {
+          "default": 9,
+          "maximum": 50,
+          "minimum": 2,
+          "title": "Macd Signal",
+          "type": "integer"
+        },
+        "macd_slow": {
+          "default": 26,
+          "maximum": 100,
+          "minimum": 3,
+          "title": "Macd Slow",
+          "type": "integer"
+        },
+        "overbought": {
+          "default": 70.0,
+          "maximum": 95,
+          "minimum": 50,
+          "title": "Overbought",
+          "type": "number"
+        },
+        "oversold": {
+          "default": 30.0,
+          "maximum": 50,
+          "minimum": 5,
+          "title": "Oversold",
+          "type": "number"
+        },
+        "rsi_period": {
+          "default": 14,
+          "maximum": 50,
+          "minimum": 2,
+          "title": "Rsi Period",
+          "type": "integer"
+        },
+        "sma_periods": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Sma Periods",
+          "type": "array"
+        },
+        "trend_short_window": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 5,
+          "title": "Trend Short Window",
+          "type": "integer"
+        },
+        "trend_window": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 20,
+          "title": "Trend Window",
+          "type": "integer"
+        },
+        "volatility_regime_band_pct": {
+          "default": 10.0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Volatility Regime Band Pct",
+          "type": "number"
+        },
+        "volatility_windows": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Volatility Windows",
+          "type": "array"
+        }
+      },
+      "title": "TechnicalConfig",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent_name": {
+      "title": "Agent Name",
+      "type": "string"
+    },
+    "agent_version": {
+      "title": "Agent Version",
+      "type": "string"
+    },
+    "analysis_period": {
+      "enum": [
+        "1M",
+        "3M",
+        "6M",
+        "1Y",
+        "3Y",
+        "5Y"
+      ],
+      "title": "Analysis Period",
+      "type": "string"
+    },
+    "chart_data": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChartData"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "config": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TechnicalConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "data_gaps": {
+      "items": {
+        "$ref": "#/$defs/DataGap"
+      },
+      "title": "Data Gaps",
+      "type": "array"
+    },
+    "disclaimer": {
+      "default": "For research and educational purposes only. Not investment advice.",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration Ms"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "inputs_summary": {
+      "additionalProperties": true,
+      "title": "Inputs Summary",
+      "type": "object"
+    },
+    "llm_used": {
+      "default": false,
+      "title": "Llm Used",
+      "type": "boolean"
+    },
+    "macd_crossovers": {
+      "items": {
+        "$ref": "#/$defs/CrossoverOut"
+      },
+      "title": "Macd Crossovers",
+      "type": "array"
+    },
+    "methodology": {
+      "items": {
+        "$ref": "#/$defs/MethodologyEntry"
+      },
+      "title": "Methodology",
+      "type": "array"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/MetricValue"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "provenance": {
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "security": {
+      "$ref": "#/$defs/SecurityRef"
+    },
+    "status": {
+      "default": "completed",
+      "enum": [
+        "completed",
+        "partial",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "summary_text": {
+      "default": "",
+      "title": "Summary Text",
+      "type": "string"
+    },
+    "trend": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Trend"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "agent_name",
+    "agent_version",
+    "security",
+    "analysis_period"
+  ],
+  "title": "TechnicalOutput",
+  "type": "object"
+}

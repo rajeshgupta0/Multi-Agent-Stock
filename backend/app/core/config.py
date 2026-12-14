@@ -1,0 +1,139 @@
+"""Application settings, loaded from environment variables (and `.env` files).
+
+The app refuses to start if a required secret is missing or too weak.
+"""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_JWT_SECRET_LENGTH = 32
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        # Repo-root .env first, then backend/.env (later files win).
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=True,
+    )
+
+    # --- App -----------------------------------------------------------------
+    ENVIRONMENT: Literal["development", "test", "production"] = "development"
+    LOG_LEVEL: str = "INFO"
+    LOG_JSON: bool = True
+
+    # --- Database ------------------------------------------------------------
+    DATABASE_URL: str = "postgresql+asyncpg://stocksage:stocksage@localhost:5432/stocksage"
+    REDIS_URL: str | None = None
+    # Per process. Production: workers x (pool + overflow) must stay below Postgres
+    # max_connections (default 100), e.g. 4 gunicorn workers x (10 + 5) = 60.
+    DB_POOL_SIZE: int = Field(default=10, ge=1, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=5, ge=0, le=100)
+    DB_POOL_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0)
+    DB_POOL_RECYCLE_SECONDS: int = Field(default=1800, ge=60)
+    DB_STATEMENT_TIMEOUT_MS: int = Field(default=30000, ge=1000)
+
+    # --- Auth ----------------------------------------------------------------
+    JWT_SECRET: SecretStr
+    JWT_ALG: Literal["HS256", "HS384", "HS512"] = "HS256"
+    ACCESS_TOKEN_MINUTES: int = Field(default=15, gt=0)
+    REFRESH_TOKEN_DAYS: int = Field(default=7, gt=0)
+    # Secure cookies need HTTPS; set false only for plain-http local development.
+    COOKIE_SECURE: bool = True
+    AUTH_RATE_LIMIT_PER_MINUTE: int = Field(default=5, gt=0)
+    AUTH_RATE_LIMIT_PER_IP_PER_MINUTE: int = Field(default=30, gt=0)
+
+    # --- HTTP ----------------------------------------------------------------
+    FRONTEND_ORIGIN: str = "http://localhost:5173"
+    # Send Strict-Transport-Security (only when the site is served over HTTPS).
+    HSTS_ENABLED: bool = False
+    # Emails allowed to read /api/v1/health/details (comma-separated). Empty = nobody.
+    ADMIN_EMAILS: str = ""
+
+    # --- Rate limits (per user unless noted) -----------------------------------
+    SEARCH_RATE_LIMIT_PER_MINUTE: int = Field(default=30, gt=0)
+    RESEARCH_RATE_LIMIT_PER_HOUR: int = Field(default=10, gt=0)
+    REPORT_RATE_LIMIT_PER_MINUTE: int = Field(default=30, gt=0)
+    AGENT_RUN_RATE_LIMIT_PER_MINUTE: int = Field(default=20, gt=0)
+    PRICE_RATE_LIMIT_PER_MINUTE: int = Field(default=120, gt=0)
+
+    # --- LLM -----------------------------------------------------------------
+    LLM_PROVIDER: str = "anthropic"
+    LLM_MODEL: str = "claude-opus-5-5"
+    LLM_API_KEY: SecretStr | None = None
+    LLM_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0)
+    # Hard cap on LLM tokens (input + output) for one research task or agent run; once
+    # reached, further LLM calls are refused and agents fall back to template text.
+    LLM_MAX_TOKENS_PER_TASK: int = Field(default=150_000, gt=0)
+    # Optional prices (USD per million tokens) for cost logging; unset = tokens only.
+    LLM_COST_INPUT_PER_MTOK: float | None = Field(default=None, ge=0)
+    LLM_COST_OUTPUT_PER_MTOK: float | None = Field(default=None, ge=0)
+
+    # --- Data providers -------------------------------------------------------
+    FMP_API_KEY: SecretStr | None = None
+    FINNHUB_API_KEY: SecretStr | None = None
+    NEWSAPI_KEY: SecretStr | None = None
+    ALPHAVANTAGE_API_KEY: SecretStr | None = None
+    SEC_USER_AGENT: str | None = None
+    CACHE_TTL_SECONDS: int = Field(default=900, ge=0)
+
+    # --- News ---------------------------------------------------------------
+    NEWS_TTL_SECONDS: int = Field(default=1800, ge=0)  # stored news reused for this long
+    NEWS_GDELT_ENABLED: bool = True
+    NEWS_YFINANCE_FALLBACK: bool = True
+    # Published exchange announcement feeds (RSS/Atom). Unset = not retrieved (data gap).
+    NSE_ANNOUNCEMENTS_RSS_URL: str | None = None
+    BSE_ANNOUNCEMENTS_RSS_URL: str | None = None
+    # Investor-relations feeds, JSON: {"NSE:INFY": "https://.../rss.xml"}
+    NEWS_IR_RSS_FEEDS: dict[str, str] = Field(default_factory=dict)
+
+    # --- News sentiment -----------------------------------------------------
+    # FinBERT needs the optional "ml" extra (transformers + torch); otherwise it is skipped.
+    FINBERT_ENABLED: bool = True
+    FINBERT_MODEL: str = "ProsusAI/finbert"
+
+    # --- Reports ------------------------------------------------------------
+    # Static charts need kaleido + a headless Chrome/Chromium; disable to skip them.
+    REPORT_CHARTS_ENABLED: bool = True
+    REPORT_BUILD_TIMEOUT_SECONDS: float = Field(default=120.0, gt=0)
+
+    @field_validator("JWT_SECRET")
+    @classmethod
+    def _jwt_secret_strong_enough(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value()) < MIN_JWT_SECRET_LENGTH:
+            raise ValueError(f"JWT_SECRET must be at least {MIN_JWT_SECRET_LENGTH} characters long")
+        return value
+
+    @field_validator("FRONTEND_ORIGIN")
+    @classmethod
+    def _strict_origins(cls, value: str) -> str:
+        # Credentials (the refresh cookie) are allowed cross-origin, so origins must be
+        # explicit scheme://host[:port] values: no wildcard, no paths.
+        for origin in (o.strip() for o in value.split(",")):
+            if not origin:
+                continue
+            if "*" in origin or not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?", origin):
+                raise ValueError(f"FRONTEND_ORIGIN entry {origin!r} must be an explicit origin")
+        return value
+
+    @property
+    def cors_origins(self) -> list[str]:
+        """FRONTEND_ORIGIN may hold several comma-separated origins."""
+        return [o.strip() for o in self.FRONTEND_ORIGIN.split(",") if o.strip()]
+
+    @property
+    def admin_emails(self) -> frozenset[str]:
+        return frozenset(e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip())
+
+
+@lru_cache
+def get_settings() -> Settings:
+    # JWT_SECRET has no default, so a missing value raises a ValidationError here.
+    return Settings()

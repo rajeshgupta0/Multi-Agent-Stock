@@ -1,0 +1,680 @@
+{
+  "$defs": {
+    "CurrencyCheck": {
+      "properties": {
+        "consistent": {
+          "title": "Consistent",
+          "type": "boolean"
+        },
+        "fx_applied": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FxConversion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "price_currency": {
+          "title": "Price Currency",
+          "type": "string"
+        },
+        "statement_currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Statement Currency"
+        }
+      },
+      "required": [
+        "price_currency",
+        "statement_currency",
+        "consistent"
+      ],
+      "title": "CurrencyCheck",
+      "type": "object"
+    },
+    "DataGap": {
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "impact": {
+          "title": "Impact",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "reason",
+        "impact"
+      ],
+      "title": "DataGap",
+      "type": "object"
+    },
+    "Exchange": {
+      "enum": [
+        "NSE",
+        "BSE",
+        "NYSE",
+        "NASDAQ"
+      ],
+      "title": "Exchange",
+      "type": "string"
+    },
+    "Finding": {
+      "properties": {
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral",
+            "mixed"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "detail",
+        "direction",
+        "confidence"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "FxConversion": {
+      "description": "A documented conversion from statement currency into the price currency.",
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "from_currency": {
+          "title": "From Currency",
+          "type": "string"
+        },
+        "rate": {
+          "exclusiveMinimum": 0,
+          "title": "Rate",
+          "type": "number"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "to_currency": {
+          "title": "To Currency",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from_currency",
+        "to_currency",
+        "rate",
+        "source",
+        "as_of"
+      ],
+      "title": "FxConversion",
+      "type": "object"
+    },
+    "HistoryPoint": {
+      "properties": {
+        "period_end": {
+          "format": "date",
+          "title": "Period End",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "period_end",
+        "value"
+      ],
+      "title": "HistoryPoint",
+      "type": "object"
+    },
+    "HistoryRow": {
+      "properties": {
+        "change_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Change Pct"
+        },
+        "direction": {
+          "enum": [
+            "improving",
+            "declining",
+            "stable",
+            "n/a"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "higher_is_better": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Higher Is Better"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/HistoryPoint"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "metric",
+        "unit",
+        "higher_is_better",
+        "values",
+        "change_pct",
+        "direction"
+      ],
+      "title": "HistoryRow",
+      "type": "object"
+    },
+    "MetricValue": {
+      "properties": {
+        "formula": {
+          "title": "Formula",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "default": "ok",
+          "enum": [
+            "ok",
+            "unavailable",
+            "insufficient_data",
+            "invalid_input"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit",
+        "formula"
+      ],
+      "title": "MetricValue",
+      "type": "object"
+    },
+    "PeerComparison": {
+      "properties": {
+        "company": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Company",
+          "type": "object"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "peer_median": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Peer Median",
+          "type": "object"
+        },
+        "peers": {
+          "items": {
+            "$ref": "#/$defs/PeerRow"
+          },
+          "title": "Peers",
+          "type": "array"
+        },
+        "peers_with_data": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Peers With Data",
+          "type": "object"
+        },
+        "position": {
+          "additionalProperties": {
+            "enum": [
+              "above",
+              "below",
+              "in_line",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "title": "Position",
+          "type": "object"
+        }
+      },
+      "title": "PeerComparison",
+      "type": "object"
+    },
+    "PeerRow": {
+      "properties": {
+        "exchange": {
+          "title": "Exchange",
+          "type": "string"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "exchange",
+        "metrics"
+      ],
+      "title": "PeerRow",
+      "type": "object"
+    },
+    "Provenance": {
+      "properties": {
+        "as_of_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of Date"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source",
+        "retrieved_at"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "SecurityRef": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "exchange": {
+          "$ref": "#/$defs/Exchange"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "exchange",
+        "currency"
+      ],
+      "title": "SecurityRef",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent_name": {
+      "title": "Agent Name",
+      "type": "string"
+    },
+    "agent_version": {
+      "title": "Agent Version",
+      "type": "string"
+    },
+    "analysis_period": {
+      "enum": [
+        "1M",
+        "3M",
+        "6M",
+        "1Y",
+        "3Y",
+        "5Y"
+      ],
+      "title": "Analysis Period",
+      "type": "string"
+    },
+    "currency_check": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CurrencyCheck"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "data_gaps": {
+      "items": {
+        "$ref": "#/$defs/DataGap"
+      },
+      "title": "Data Gaps",
+      "type": "array"
+    },
+    "disclaimer": {
+      "default": "For research and educational purposes only. Not investment advice.",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration Ms"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/HistoryRow"
+      },
+      "title": "History",
+      "type": "array"
+    },
+    "inputs_summary": {
+      "additionalProperties": true,
+      "title": "Inputs Summary",
+      "type": "object"
+    },
+    "llm_used": {
+      "default": false,
+      "title": "Llm Used",
+      "type": "boolean"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/MetricValue"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "peer_comparison": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PeerComparison"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "provenance": {
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "security": {
+      "$ref": "#/$defs/SecurityRef"
+    },
+    "status": {
+      "default": "completed",
+      "enum": [
+        "completed",
+        "partial",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "summary_text": {
+      "default": "",
+      "title": "Summary Text",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "agent_name",
+    "agent_version",
+    "security",
+    "analysis_period"
+  ],
+  "title": "FundamentalOutput",
+  "type": "object"
+}

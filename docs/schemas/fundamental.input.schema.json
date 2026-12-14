@@ -1,0 +1,483 @@
+{
+  "$defs": {
+    "CompanyFundamentals": {
+      "additionalProperties": false,
+      "properties": {
+        "balance_annual": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "balance_quarterly": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "cashflow_annual": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "cashflow_quarterly": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "income_annual": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "income_quarterly": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "latest_price": {
+          "$ref": "#/$defs/LatestPrice"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "security": {
+          "$ref": "#/$defs/SecurityRef"
+        },
+        "shares_outstanding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shares Outstanding"
+        }
+      },
+      "required": [
+        "security",
+        "latest_price"
+      ],
+      "title": "CompanyFundamentals",
+      "type": "object"
+    },
+    "Exchange": {
+      "enum": [
+        "NSE",
+        "BSE",
+        "NYSE",
+        "NASDAQ"
+      ],
+      "title": "Exchange",
+      "type": "string"
+    },
+    "FxConversion": {
+      "description": "A documented conversion from statement currency into the price currency.",
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "from_currency": {
+          "title": "From Currency",
+          "type": "string"
+        },
+        "rate": {
+          "exclusiveMinimum": 0,
+          "title": "Rate",
+          "type": "number"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "to_currency": {
+          "title": "To Currency",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from_currency",
+        "to_currency",
+        "rate",
+        "source",
+        "as_of"
+      ],
+      "title": "FxConversion",
+      "type": "object"
+    },
+    "LatestPrice": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "date",
+        "currency"
+      ],
+      "title": "LatestPrice",
+      "type": "object"
+    },
+    "ProfileData": {
+      "properties": {
+        "country": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Country"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Industry"
+        },
+        "market_cap": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Market Cap"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sector"
+        },
+        "shares_outstanding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shares Outstanding"
+        }
+      },
+      "title": "ProfileData",
+      "type": "object"
+    },
+    "Provenance": {
+      "properties": {
+        "as_of_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of Date"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source",
+        "retrieved_at"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "SecurityRef": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "exchange": {
+          "$ref": "#/$defs/Exchange"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "exchange",
+        "currency"
+      ],
+      "title": "SecurityRef",
+      "type": "object"
+    },
+    "StatementPeriodData": {
+      "properties": {
+        "fiscal_period_end": {
+          "format": "date",
+          "title": "Fiscal Period End",
+          "type": "string"
+        },
+        "items": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Items",
+          "type": "object"
+        },
+        "validation_flags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Validation Flags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "fiscal_period_end",
+        "items"
+      ],
+      "title": "StatementPeriodData",
+      "type": "object"
+    },
+    "StatementSet": {
+      "description": "One statement type for one period type (as returned by Module 2), newest first.",
+      "properties": {
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/StatementPeriodData"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "reported_currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reported Currency"
+        }
+      },
+      "title": "StatementSet",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_period": {
+      "default": "1Y",
+      "enum": [
+        "1M",
+        "3M",
+        "6M",
+        "1Y",
+        "3Y",
+        "5Y"
+      ],
+      "title": "Analysis Period",
+      "type": "string"
+    },
+    "balance_annual": {
+      "$ref": "#/$defs/StatementSet"
+    },
+    "balance_quarterly": {
+      "$ref": "#/$defs/StatementSet"
+    },
+    "cashflow_annual": {
+      "$ref": "#/$defs/StatementSet"
+    },
+    "cashflow_quarterly": {
+      "$ref": "#/$defs/StatementSet"
+    },
+    "fx": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FxConversion"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "income_annual": {
+      "$ref": "#/$defs/StatementSet"
+    },
+    "income_quarterly": {
+      "$ref": "#/$defs/StatementSet"
+    },
+    "latest_price": {
+      "$ref": "#/$defs/LatestPrice"
+    },
+    "peers": {
+      "items": {
+        "$ref": "#/$defs/CompanyFundamentals"
+      },
+      "title": "Peers",
+      "type": "array"
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProfileData"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "provenance": {
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "security": {
+      "$ref": "#/$defs/SecurityRef"
+    },
+    "shares_outstanding": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shares Outstanding"
+    }
+  },
+  "required": [
+    "security",
+    "latest_price"
+  ],
+  "title": "FundamentalInput",
+  "type": "object"
+}

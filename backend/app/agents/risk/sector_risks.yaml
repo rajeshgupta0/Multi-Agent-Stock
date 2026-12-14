@@ -1,0 +1,83 @@
+# General sector risk themes, shown as "general sector considerations" — NOT findings about
+# the company. Edit freely. Matching (case-insensitive substring): the company's industry is
+# tried against every entry's `match` list first, then its sector. The first entry that matches
+# wins. Keep themes qualitative: no numbers, predictions or advice.
+
+sectors:
+  - name: Information technology services
+    match: ["information technology services", "it services", "it consulting"]
+    themes:
+      - Client concentration, where a few large clients account for much of revenue.
+      - Currency movements, when revenue is earned in one currency and costs paid in another.
+      - Changes to work-visa and immigration policy in client countries.
+      - Pricing pressure and automation changing demand for labour-based services.
+      - Discretionary technology spending that can be cut when clients' budgets tighten.
+
+  - name: Software
+    match: ["software", "application", "infrastructure software"]
+    themes:
+      - Fast technology change and competition from new entrants.
+      - Customer churn and renewal risk in subscription models.
+      - Data-protection, privacy and security incidents.
+
+  - name: Semiconductors and hardware
+    match: ["semiconductor", "computer hardware", "consumer electronics", "electronic components"]
+    themes:
+      - Cyclical demand and inventory swings.
+      - Supply-chain concentration and export-control rules.
+      - High capital spending needed to keep up with technology.
+
+  - name: Banks and financial services
+    match: ["bank", "credit services", "capital markets", "insurance", "financial"]
+    themes:
+      - Credit quality of the loan book and changes in interest rates.
+      - Regulatory capital and liquidity requirements.
+      - Funding costs and deposit competition.
+
+  - name: Energy
+    match: ["oil", "gas", "energy", "coal"]
+    themes:
+      - Commodity price swings.
+      - Environmental regulation and the transition to lower-carbon energy.
+      - Large, long-lived capital projects.
+
+  - name: Pharmaceuticals and healthcare
+    match: ["drug", "pharmaceutical", "biotechnology", "healthcare", "medical"]
+    themes:
+      - Regulatory approvals and inspections of manufacturing sites.
+      - Patent expiries and generic competition.
+      - Pricing controls and reimbursement policy.
+
+  - name: Automobiles
+    match: ["auto manufacturers", "auto parts", "automobile"]
+    themes:
+      - Cyclical consumer demand and financing conditions.
+      - Input costs such as metals and semiconductors.
+      - The shift to electric vehicles and related regulation.
+
+  - name: Consumer goods and retail
+    match: ["consumer", "retail", "packaged foods", "beverages", "household", "apparel"]
+    themes:
+      - Raw-material and input-cost inflation.
+      - Changes in consumer spending and competition.
+      - Distribution and channel shifts, including online retail.
+
+  - name: Telecommunications
+    match: ["telecom"]
+    themes:
+      - Spectrum costs and licence obligations.
+      - Price competition and regulation of tariffs.
+      - Heavy network investment needs.
+
+  - name: Industrials and materials
+    match: ["industrial", "steel", "chemicals", "construction", "materials", "metals", "cement"]
+    themes:
+      - Cyclical demand tied to construction and manufacturing activity.
+      - Energy and raw-material costs.
+      - Environmental and safety regulation.
+
+  - name: Real estate and utilities
+    match: ["real estate", "reit", "utilities"]
+    themes:
+      - Sensitivity to interest rates and financing conditions.
+      - Regulation of tariffs, land and permits.

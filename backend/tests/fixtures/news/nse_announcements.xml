@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC TEST FIXTURE: invented announcements in RSS 2.0 format, not real NSE data -->
+<rss version="2.0">
+  <channel>
+    <title>Corporate announcements (synthetic)</title>
+    <link>https://feeds.example.test/nse</link>
+    <description>Synthetic exchange-wide feed</description>
+    <item>
+      <title>Infosys Limited - Outcome of Board Meeting</title>
+      <link>https://feeds.example.test/nse/ann/1001.pdf</link>
+      <description>&lt;p&gt;Infosys Limited has informed the Exchange about the outcome of the board meeting.&lt;/p&gt;</description>
+      <pubDate>Mon, 30 Nov 2026 10:15:00 +0530</pubDate>
+    </item>
+    <item>
+      <title>Some Other Company Limited - Trading Window Closure</title>
+      <link>https://feeds.example.test/nse/ann/1002.pdf</link>
+      <description>Trading window closure intimation.</description>
+      <pubDate>Mon, 30 Nov 2026 11:00:00 +0530</pubDate>
+    </item>
+    <item>
+      <title>Infosys Limited - Intimation of Record Date</title>
+      <link>https://feeds.example.test/nse/ann/0900.pdf</link>
+      <description>Old item outside the window.</description>
+      <pubDate>Tue, 01 Sep 2026 10:00:00 +0530</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,15 @@
+{
+  "_fixture": "SYNTHETIC TEST FIXTURE in SEC submissions format (invented filings)",
+  "cik": "1067491",
+  "name": "INFOSYS LTD",
+  "filings": {
+    "recent": {
+      "accessionNumber": ["0001067491-26-000101", "0001067491-26-000100", "0001067491-26-000090", "0001067491-26-000050"],
+      "filingDate": ["2026-12-01", "2026-11-27", "2026-11-20", "2026-07-15"],
+      "acceptanceDateTime": ["2026-12-01T16:05:00.000Z", "2026-11-27T11:00:00.000Z", "2026-11-20T09:30:00.000Z", "2026-07-15T10:00:00.000Z"],
+      "form": ["6-K", "SC 13G", "6-K", "20-F"],
+      "primaryDocument": ["infy-6k-q2.htm", "sc13g.htm", "infy-6k-board.htm", "infy-20f.htm"],
+      "primaryDocDescription": ["Quarterly results press release", "Schedule 13G", "Board meeting outcome", "Annual report"]
+    }
+  }
+}

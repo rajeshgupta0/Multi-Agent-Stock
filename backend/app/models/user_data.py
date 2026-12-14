@@ -1,0 +1,234 @@
+"""User-owned tables. Every query on these must filter by the authenticated user_id."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.markets import (
+    AGENT_NAMES,
+    ANALYSIS_PERIODS,
+    EXCHANGES,
+    PRICE_INTERVALS,
+    RESEARCH_STATUSES,
+    THEMES,
+    sql_in_list,
+)
+from app.db.base import Base
+from app.models.security import Security
+
+
+class WatchlistItem(Base):
+    __tablename__ = "watchlist_items"
+    __table_args__ = (
+        UniqueConstraint("user_id", "security_id", name="uq_watchlist_items_user_security"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    security_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("securities.security_id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    security: Mapped[Security] = relationship(lazy="raise")
+
+
+class UserPreferences(Base):
+    __tablename__ = "user_preferences"
+    __table_args__ = (
+        CheckConstraint(
+            f"preferred_markets <@ ARRAY[{sql_in_list(EXCHANGES)}]::text[] "
+            "AND cardinality(preferred_markets) > 0",
+            name="preferred_markets",
+        ),
+        CheckConstraint(
+            f"default_exchange IS NULL OR default_exchange IN ({sql_in_list(EXCHANGES)})",
+            name="default_exchange",
+        ),
+        CheckConstraint(
+            f"analysis_period IN ({sql_in_list(ANALYSIS_PERIODS)})", name="analysis_period"
+        ),
+        CheckConstraint(
+            f"price_interval IN ({sql_in_list(PRICE_INTERVALS)})", name="price_interval"
+        ),
+        CheckConstraint(f"theme IS NULL OR theme IN ({sql_in_list(THEMES)})", name="theme"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    preferred_markets: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("ARRAY['NSE','BSE']::text[]")
+    )
+    default_exchange: Mapped[str | None] = mapped_column(Text, nullable=True)
+    analysis_period: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'1Y'"))
+    price_interval: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'1d'"))
+    theme: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+    onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ResearchTask(Base):
+    __tablename__ = "research_tasks"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({sql_in_list(RESEARCH_STATUSES)})", name="status"),
+        CheckConstraint(
+            f"analysis_period IN ({sql_in_list(ANALYSIS_PERIODS)})", name="analysis_period"
+        ),
+        CheckConstraint(
+            f"requested_agents <@ ARRAY[{sql_in_list(AGENT_NAMES)}]::text[]",
+            name="requested_agents",
+        ),
+        Index("ix_research_tasks_user_id_created_at", "user_id", text("created_at DESC")),
+        Index(
+            "ix_research_tasks_user_security_created",
+            "user_id",
+            "security_id",
+            text("created_at DESC"),
+        ),
+        Index(
+            "ix_research_tasks_active",
+            "user_id",
+            "security_id",
+            "analysis_period",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    security_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("securities.security_id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'queued'"))
+    analysis_period: Mapped[str] = mapped_column(Text, nullable=False)
+    requested_agents: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Per-stage / per-agent status and timings, streamed to the client.
+    progress: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    # Validated agent outputs keyed by agent name.
+    agent_outputs: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    supervisor_output: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # References to the stored rows the run used (price range, statement ids, article ids).
+    data_snapshot_ids: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    llm_tokens_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    rerun_of: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("research_tasks.task_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    security: Mapped[Security] = relationship(lazy="raise")
+
+
+AGENT_RUN_STATUSES: tuple[str, ...] = ("completed", "partial", "failed", "timeout", "skipped")
+
+
+class AgentRun(Base):
+    """Audit row per agent execution inside a research task."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({sql_in_list(AGENT_RUN_STATUSES)})", name="status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("research_tasks.task_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    agent_name: Mapped[str] = mapped_column(Text, nullable=False)
+    agent_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    output: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+
+REPORT_FORMATS: tuple[str, ...] = ("html", "pdf", "md", "json")
+
+
+class ReportRow(Base):
+    """A generated report, cached per task and format (bytes stored in the row)."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        CheckConstraint(f"format IN ({sql_in_list(REPORT_FORMATS)})", name="format"),
+        CheckConstraint("content IS NOT NULL OR file_path IS NOT NULL", name="has_body"),
+        UniqueConstraint("task_id", "format", name="uq_reports_task_format"),
+        Index("ix_reports_user_id_created_at", "user_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_tasks.task_id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    format: Mapped[str] = mapped_column(Text, nullable=False)
+    content_type: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    task: Mapped[ResearchTask] = relationship(lazy="raise")

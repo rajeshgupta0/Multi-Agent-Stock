@@ -1,0 +1,13 @@
+{
+ "name": "Apple Inc.",
+ "sector": "Technology",
+ "industry": "Consumer Electronics",
+ "country": "United States",
+ "website": "https://www.apple.com",
+ "employees": 167000,
+ "isin": null,
+ "financial_currency": "USD",
+ "market_cap": 4961722695680.0,
+ "shares_outstanding": 14532182000.0,
+ "currency": "USD"
+}

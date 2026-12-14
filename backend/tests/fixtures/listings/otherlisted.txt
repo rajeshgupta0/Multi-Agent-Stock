@@ -1,0 +1,6 @@
+ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol
+IBM|International Business Machines Corporation Common Stock|N|IBM|N|100|N|IBM
+INFY|Infosys Limited American Depositary Shares|N|INFY|N|100|N|INFY
+RELX|RELX PLC PLC American Depositary Shares (Each representing One Ordinary Share)|N|RELX|N|100|N|RELX
+WIT|Wipro Limited Common Stock|N|WIT|N|100|N|WIT
+File Creation Time: 1202202606:00||||||

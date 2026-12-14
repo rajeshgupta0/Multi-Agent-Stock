@@ -1,0 +1,58 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# downloaded listing files (see backend/data/listings/README.md)
+backend/data/listings/*
+!backend/data/listings/README.md
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.hypothesis/
+build/
+
+# node
+node_modules/
+dist/
+dist-e2e/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# editors / os
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local tooling (portable PostgreSQL for development without Docker)
+.local/
+
+# logs and database dumps / backups
+*.log
+*.dump
+*.backup
+*.sql.gz
+*.pgdump
+backups/
+load-results*
+
+# unrelated research repository kept in this folder (not part of StockSage)
+tess-nullbench/
+
+# Claude Code per-user settings
+.claude/settings.local.json

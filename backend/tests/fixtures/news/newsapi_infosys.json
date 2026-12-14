@@ -1,0 +1,67 @@
+{
+  "_fixture": "SYNTHETIC TEST FIXTURE - invented headlines in NewsAPI format, not real news",
+  "status": "ok",
+  "totalResults": 6,
+  "articles": [
+    {
+      "source": {"id": null, "name": "Example Wire"},
+      "author": "Staff",
+      "title": "Infosys shares rise after quarterly results beat estimates",
+      "description": "The IT services company reported revenue above analyst expectations.",
+      "url": "https://www.example-wire.test/markets/infosys-results?utm_source=newsapi&utm_medium=feed&id=42",
+      "urlToImage": null,
+      "publishedAt": "2026-12-02T06:30:00Z",
+      "content": "Long article text that must never be stored in full..."
+    },
+    {
+      "source": {"id": null, "name": "Example Daily"},
+      "author": null,
+      "title": "Infosys shares rise after quarterly results beat estimates - Example Daily",
+      "description": "Shares of the Bengaluru-based company gained in early trade.",
+      "url": "https://exampledaily.test/infosys-shares-rise/",
+      "urlToImage": null,
+      "publishedAt": "2026-12-02T09:00:00Z",
+      "content": null
+    },
+    {
+      "source": {"id": null, "name": "Example Business"},
+      "author": null,
+      "title": "European bank signs multi-year technology deal",
+      "description": "Infosys Ltd will modernise the lender's core systems under the agreement, the bank said.",
+      "url": "https://business.example.test/deals/bank-tech-deal#comments",
+      "urlToImage": null,
+      "publishedAt": "2026-11-28T11:00:00Z",
+      "content": null
+    },
+    {
+      "source": {"id": null, "name": "Example Lists"},
+      "author": null,
+      "title": "Ten technology stocks to watch this week",
+      "description": "A roundup of large-cap names ahead of key economic data.",
+      "url": "https://lists.example.test/ten-tech-stocks",
+      "urlToImage": null,
+      "publishedAt": "2026-11-30T05:00:00Z",
+      "content": null
+    },
+    {
+      "source": {"id": null, "name": "[Removed]"},
+      "author": null,
+      "title": "[Removed]",
+      "description": "[Removed]",
+      "url": "https://removed.com",
+      "urlToImage": null,
+      "publishedAt": "2026-11-29T00:00:00Z",
+      "content": null
+    },
+    {
+      "source": {"id": null, "name": "Example Wire"},
+      "author": null,
+      "title": "Infosys announces board meeting date",
+      "description": null,
+      "url": "https://www.infosys.com/investors/news-events/board-meeting.html",
+      "urlToImage": null,
+      "publishedAt": "2026-11-26T10:00:00Z",
+      "content": null
+    }
+  ]
+}

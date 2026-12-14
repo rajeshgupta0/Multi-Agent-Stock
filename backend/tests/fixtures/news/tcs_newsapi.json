@@ -1,0 +1,11 @@
+{
+  "_fixture": "SYNTHETIC TEST FIXTURE - ambiguous-ticker cases in NewsAPI format",
+  "status": "ok",
+  "totalResults": 4,
+  "articles": [
+    {"source": {"name": "Example Edu"}, "title": "TCS conference on teaching computer science opens", "description": "Teachers of Computer Science (TCS) gather for the annual meet.", "url": "https://edu.example.test/tcs-conference", "publishedAt": "2026-12-01T05:00:00Z"},
+    {"source": {"name": "Example Markets"}, "title": "TCS shares climb 3% in early trade", "description": "The stock gained on the NSE.", "url": "https://markets.example.test/tcs-shares", "publishedAt": "2026-12-01T06:00:00Z"},
+    {"source": {"name": "Example Wire"}, "title": "Tata Consultancy Services wins contract", "description": null, "url": "https://wire.example.test/tata-consultancy-contract", "publishedAt": "2026-12-02T06:00:00Z"},
+    {"source": {"name": "Example Sport"}, "title": "Marathon sponsored by TCS draws record runners", "description": "Runners turned out in large numbers.", "url": "https://sport.example.test/marathon", "publishedAt": "2026-12-02T07:00:00Z"}
+  ]
+}

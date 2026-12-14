@@ -1,0 +1,1 @@
+{"_fixture": "SYNTHETIC TEST FIXTURE in SEC company_tickers_exchange.json format", "fields": ["cik", "name", "ticker", "exchange"], "data": [[1067491, "INFOSYS LTD", "INFY", "NYSE"], [320193, "Apple Inc.", "AAPL", "Nasdaq"]]}

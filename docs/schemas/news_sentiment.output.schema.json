@@ -1,0 +1,1075 @@
+{
+  "$defs": {
+    "ArticleOut": {
+      "properties": {
+        "cluster_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster Id"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "entities": {
+          "$ref": "#/$defs/EventEntities"
+        },
+        "events": {
+          "items": {
+            "enum": [
+              "earnings_results",
+              "guidance",
+              "acquisition_merger",
+              "partnership_contract",
+              "product_launch",
+              "management_change",
+              "regulatory_legal",
+              "dividend_buyback",
+              "credit_rating",
+              "layoffs_restructuring",
+              "other"
+            ],
+            "type": "string"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "finbert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FinbertScores"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "flags": {
+          "items": {
+            "enum": [
+              "model_disagreement",
+              "finbert_unavailable",
+              "llm_unavailable",
+              "sentiment_unavailable",
+              "summary_fallback",
+              "low_reliability_source"
+            ],
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "from_cache": {
+          "default": false,
+          "title": "From Cache",
+          "type": "boolean"
+        },
+        "headline": {
+          "title": "Headline",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "llm_confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Confidence"
+        },
+        "llm_label": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "negative",
+                "neutral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Label"
+        },
+        "method": {
+          "enum": [
+            "llm",
+            "finbert",
+            "llm_low_confidence",
+            "unavailable"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Published At"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rationale"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "sentiment": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "negative",
+                "neutral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sentiment"
+        },
+        "source_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Name"
+        },
+        "source_type": {
+          "enum": [
+            "news",
+            "official_announcement",
+            "regulatory_filing"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "summary_method": {
+          "enum": [
+            "llm",
+            "description",
+            "headline"
+          ],
+          "title": "Summary Method",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "headline",
+        "summary",
+        "summary_method",
+        "url",
+        "source_name",
+        "source_type",
+        "provider",
+        "published_at",
+        "retrieved_at",
+        "sentiment",
+        "confidence",
+        "method",
+        "rationale"
+      ],
+      "title": "ArticleOut",
+      "type": "object"
+    },
+    "Conflict": {
+      "properties": {
+        "cluster_id": {
+          "title": "Cluster Id",
+          "type": "string"
+        },
+        "event_title": {
+          "title": "Event Title",
+          "type": "string"
+        },
+        "field": {
+          "enum": [
+            "deal_value",
+            "date",
+            "counterparty",
+            "outcome"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "llm",
+            "rule"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "values_by_source": {
+          "items": {
+            "$ref": "#/$defs/ValueBySource"
+          },
+          "title": "Values By Source",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cluster_id",
+        "event_title",
+        "field",
+        "values_by_source",
+        "method"
+      ],
+      "title": "Conflict",
+      "type": "object"
+    },
+    "CorporateEvent": {
+      "properties": {
+        "cluster_id": {
+          "title": "Cluster Id",
+          "type": "string"
+        },
+        "confirmation": {
+          "enum": [
+            "Confirmed by official announcement",
+            "Reported by media only"
+          ],
+          "title": "Confirmation",
+          "type": "string"
+        },
+        "earliest_published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Earliest Published At"
+        },
+        "event_type": {
+          "enum": [
+            "earnings_results",
+            "guidance",
+            "acquisition_merger",
+            "partnership_contract",
+            "product_launch",
+            "management_change",
+            "regulatory_legal",
+            "dividend_buyback",
+            "credit_rating",
+            "layoffs_restructuring",
+            "other"
+          ],
+          "title": "Event Type",
+          "type": "string"
+        },
+        "has_conflicts": {
+          "default": false,
+          "title": "Has Conflicts",
+          "type": "boolean"
+        },
+        "official_confirmed": {
+          "title": "Official Confirmed",
+          "type": "boolean"
+        },
+        "sentiment": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "negative",
+                "neutral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sentiment"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/EventSource"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unverified_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unverified Reasons",
+          "type": "array"
+        },
+        "verification": {
+          "enum": [
+            "verified",
+            "unverified"
+          ],
+          "title": "Verification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cluster_id",
+        "event_type",
+        "title",
+        "earliest_published_at",
+        "sources",
+        "official_confirmed",
+        "confirmation",
+        "verification"
+      ],
+      "title": "CorporateEvent",
+      "type": "object"
+    },
+    "DataGap": {
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "impact": {
+          "title": "Impact",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "reason",
+        "impact"
+      ],
+      "title": "DataGap",
+      "type": "object"
+    },
+    "EventEntities": {
+      "description": "Key entities, only as stated in the article text.",
+      "properties": {
+        "counterparty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counterparty"
+        },
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "deal_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deal Value"
+        }
+      },
+      "title": "EventEntities",
+      "type": "object"
+    },
+    "EventSource": {
+      "properties": {
+        "article_id": {
+          "format": "uuid",
+          "title": "Article Id",
+          "type": "string"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Published At"
+        },
+        "source_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Name"
+        },
+        "source_type": {
+          "enum": [
+            "news",
+            "official_announcement",
+            "regulatory_filing"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "article_id",
+        "source_name",
+        "source_type",
+        "url",
+        "published_at"
+      ],
+      "title": "EventSource",
+      "type": "object"
+    },
+    "Exchange": {
+      "enum": [
+        "NSE",
+        "BSE",
+        "NYSE",
+        "NASDAQ"
+      ],
+      "title": "Exchange",
+      "type": "string"
+    },
+    "FinbertScores": {
+      "properties": {
+        "label": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "probabilities": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Probabilities",
+          "type": "object"
+        }
+      },
+      "required": [
+        "label",
+        "probabilities"
+      ],
+      "title": "FinbertScores",
+      "type": "object"
+    },
+    "Finding": {
+      "properties": {
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral",
+            "mixed"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "detail",
+        "direction",
+        "confidence"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "MetricValue": {
+      "properties": {
+        "formula": {
+          "title": "Formula",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "default": "ok",
+          "enum": [
+            "ok",
+            "unavailable",
+            "insufficient_data",
+            "invalid_input"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit",
+        "formula"
+      ],
+      "title": "MetricValue",
+      "type": "object"
+    },
+    "Provenance": {
+      "properties": {
+        "as_of_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of Date"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source",
+        "retrieved_at"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "SecurityRef": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "exchange": {
+          "$ref": "#/$defs/Exchange"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "exchange",
+        "currency"
+      ],
+      "title": "SecurityRef",
+      "type": "object"
+    },
+    "SentimentAggregate": {
+      "properties": {
+        "article_count": {
+          "title": "Article Count",
+          "type": "integer"
+        },
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "object"
+        },
+        "half_life_days": {
+          "title": "Half Life Days",
+          "type": "number"
+        },
+        "recency_weighted_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recency Weighted Score"
+        },
+        "score_explanation": {
+          "title": "Score Explanation",
+          "type": "string"
+        },
+        "scored_count": {
+          "title": "Scored Count",
+          "type": "integer"
+        },
+        "shares": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Shares",
+          "type": "object"
+        }
+      },
+      "required": [
+        "article_count",
+        "scored_count",
+        "counts",
+        "shares",
+        "recency_weighted_score",
+        "half_life_days",
+        "score_explanation"
+      ],
+      "title": "SentimentAggregate",
+      "type": "object"
+    },
+    "TimelinePoint": {
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "mean_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Score"
+        },
+        "negative": {
+          "title": "Negative",
+          "type": "integer"
+        },
+        "neutral": {
+          "title": "Neutral",
+          "type": "integer"
+        },
+        "positive": {
+          "title": "Positive",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "date",
+        "positive",
+        "negative",
+        "neutral",
+        "mean_score"
+      ],
+      "title": "TimelinePoint",
+      "type": "object"
+    },
+    "ValueBySource": {
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "url",
+        "value"
+      ],
+      "title": "ValueBySource",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent_name": {
+      "title": "Agent Name",
+      "type": "string"
+    },
+    "agent_version": {
+      "title": "Agent Version",
+      "type": "string"
+    },
+    "aggregate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SentimentAggregate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "analysis_period": {
+      "enum": [
+        "1M",
+        "3M",
+        "6M",
+        "1Y",
+        "3Y",
+        "5Y"
+      ],
+      "title": "Analysis Period",
+      "type": "string"
+    },
+    "articles": {
+      "items": {
+        "$ref": "#/$defs/ArticleOut"
+      },
+      "title": "Articles",
+      "type": "array"
+    },
+    "conflicts": {
+      "items": {
+        "$ref": "#/$defs/Conflict"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "corporate_events": {
+      "items": {
+        "$ref": "#/$defs/CorporateEvent"
+      },
+      "title": "Corporate Events",
+      "type": "array"
+    },
+    "data_gaps": {
+      "items": {
+        "$ref": "#/$defs/DataGap"
+      },
+      "title": "Data Gaps",
+      "type": "array"
+    },
+    "disclaimer": {
+      "default": "For research and educational purposes only. Not investment advice.",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration Ms"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "inputs_summary": {
+      "additionalProperties": true,
+      "title": "Inputs Summary",
+      "type": "object"
+    },
+    "llm_used": {
+      "default": false,
+      "title": "Llm Used",
+      "type": "boolean"
+    },
+    "methods": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Methods",
+      "type": "object"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/MetricValue"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "news_available": {
+      "default": true,
+      "title": "News Available",
+      "type": "boolean"
+    },
+    "news_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "News Reason"
+    },
+    "provenance": {
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "security": {
+      "$ref": "#/$defs/SecurityRef"
+    },
+    "status": {
+      "default": "completed",
+      "enum": [
+        "completed",
+        "partial",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "summary_text": {
+      "default": "",
+      "title": "Summary Text",
+      "type": "string"
+    },
+    "timeline": {
+      "items": {
+        "$ref": "#/$defs/TimelinePoint"
+      },
+      "title": "Timeline",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "window_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Window Days"
+    }
+  },
+  "required": [
+    "agent_name",
+    "agent_version",
+    "security",
+    "analysis_period"
+  ],
+  "title": "NewsSentimentOutput",
+  "type": "object"
+}

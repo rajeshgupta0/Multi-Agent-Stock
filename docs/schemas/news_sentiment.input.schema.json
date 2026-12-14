@@ -1,0 +1,464 @@
+{
+  "$defs": {
+    "ArticleAnalysis": {
+      "description": "Per-article result. Stored on news_articles so unchanged articles are not re-scored.",
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "entities": {
+          "$ref": "#/$defs/EventEntities"
+        },
+        "events": {
+          "items": {
+            "enum": [
+              "earnings_results",
+              "guidance",
+              "acquisition_merger",
+              "partnership_contract",
+              "product_launch",
+              "management_change",
+              "regulatory_legal",
+              "dividend_buyback",
+              "credit_rating",
+              "layoffs_restructuring",
+              "other"
+            ],
+            "type": "string"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "finbert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FinbertScores"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "flags": {
+          "items": {
+            "enum": [
+              "model_disagreement",
+              "finbert_unavailable",
+              "llm_unavailable",
+              "sentiment_unavailable",
+              "summary_fallback",
+              "low_reliability_source"
+            ],
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "llm_confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Confidence"
+        },
+        "llm_label": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "negative",
+                "neutral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Label"
+        },
+        "method": {
+          "enum": [
+            "llm",
+            "finbert",
+            "llm_low_confidence",
+            "unavailable"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rationale"
+        },
+        "sentiment": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "negative",
+                "neutral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sentiment"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "summary_method": {
+          "enum": [
+            "llm",
+            "description",
+            "headline"
+          ],
+          "title": "Summary Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sentiment",
+        "confidence",
+        "method",
+        "summary",
+        "summary_method"
+      ],
+      "title": "ArticleAnalysis",
+      "type": "object"
+    },
+    "EventEntities": {
+      "description": "Key entities, only as stated in the article text.",
+      "properties": {
+        "counterparty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counterparty"
+        },
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "deal_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deal Value"
+        }
+      },
+      "title": "EventEntities",
+      "type": "object"
+    },
+    "Exchange": {
+      "enum": [
+        "NSE",
+        "BSE",
+        "NYSE",
+        "NASDAQ"
+      ],
+      "title": "Exchange",
+      "type": "string"
+    },
+    "FinbertScores": {
+      "properties": {
+        "label": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "probabilities": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Probabilities",
+          "type": "object"
+        }
+      },
+      "required": [
+        "label",
+        "probabilities"
+      ],
+      "title": "FinbertScores",
+      "type": "object"
+    },
+    "NewsArticleIn": {
+      "description": "One retrieved item (Module \"news retrieval\") with its provenance.",
+      "properties": {
+        "cached": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ArticleAnalysis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cluster_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster Id"
+        },
+        "content_snippet": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Snippet"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "headline": {
+          "title": "Headline",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published At"
+        },
+        "relevance_score": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Relevance Score",
+          "type": "number"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Name"
+        },
+        "source_type": {
+          "enum": [
+            "news",
+            "official_announcement",
+            "regulatory_filing"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "headline",
+        "url",
+        "source_type",
+        "retrieved_at",
+        "relevance_score",
+        "provider"
+      ],
+      "title": "NewsArticleIn",
+      "type": "object"
+    },
+    "SecurityRef": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "exchange": {
+          "$ref": "#/$defs/Exchange"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "exchange",
+        "currency"
+      ],
+      "title": "SecurityRef",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_period": {
+      "default": "1Y",
+      "enum": [
+        "1M",
+        "3M",
+        "6M",
+        "1Y",
+        "3Y",
+        "5Y"
+      ],
+      "title": "Analysis Period",
+      "type": "string"
+    },
+    "articles": {
+      "items": {
+        "$ref": "#/$defs/NewsArticleIn"
+      },
+      "title": "Articles",
+      "type": "array"
+    },
+    "as_of": {
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "company_name": {
+      "title": "Company Name",
+      "type": "string"
+    },
+    "news_available": {
+      "default": true,
+      "title": "News Available",
+      "type": "boolean"
+    },
+    "news_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "News Reason"
+    },
+    "security": {
+      "$ref": "#/$defs/SecurityRef"
+    },
+    "source_gaps": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Source Gaps",
+      "type": "array"
+    },
+    "window_days": {
+      "maximum": 365,
+      "minimum": 1,
+      "title": "Window Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "security",
+    "company_name",
+    "window_days",
+    "as_of"
+  ],
+  "title": "NewsSentimentInput",
+  "type": "object"
+}

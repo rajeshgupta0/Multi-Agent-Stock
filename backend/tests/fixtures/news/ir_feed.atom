@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC TEST FIXTURE: invented investor-relations items in Atom format -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Investor news (synthetic)</title>
+  <entry>
+    <title>Company to host investor day</title>
+    <link rel="alternate" href="https://ir.example.test/news/investor-day"/>
+    <published>2026-11-27T08:00:00Z</published>
+    <summary>Details of the investor day agenda.</summary>
+  </entry>
+</feed>

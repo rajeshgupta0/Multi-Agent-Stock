@@ -1,0 +1,216 @@
+# Agents
+
+_Status: the shared foundation and the Fundamental and Technical agents are built._
+
+| Agent | Package | Status |
+| --- | --- | --- |
+| Fundamental | `backend/app/agents/fundamental/` | built: `POST /api/v1/agents/fundamental/run` |
+| Technical | `backend/app/agents/technical/` | built: `POST /api/v1/agents/technical/run` |
+| News & Sentiment | `backend/app/agents/news/` | not built |
+| Risk | `backend/app/agents/risk/` | not built |
+| Supervisor | `backend/app/agents/supervisor/` | not built |
+
+## The contract
+
+Every agent follows the same contract (`backend/app/agents/common/`):
+
+1. **Typed input and output.** Its own Pydantic models live in
+   `backend/app/agents/<agent>/schemas.py`. The input extends `AgentInputBase`
+   (`security {symbol, exchange, currency}`, `analysis_period`). The output extends
+   `AgentOutputBase`, and **every extra field must have a default**, so a failed output can
+   always be built.
+2. **Numbers come from Python.** Every number an agent reports is a `MetricValue` computed with
+   pandas/numpy. The formula is documented in `docs/calculations.md`.
+3. **The LLM only explains.** `summary_text` (and optional finding text) may be written by the
+   LLM, from the computed values only. The guardrail rejects any number that is not in the data.
+4. **It works without an LLM.** With no `LLM_API_KEY`, the agent produces deterministic template
+   text and `llm_used: false`.
+5. **It never raises.** `BaseAgent.run()` catches any exception and returns `status: "failed"`
+   with `error` and a warning, so the Supervisor can carry on with the other agents.
+6. **It is descriptive of the past.** No predictions, buy/sell/hold language or price targets.
+   The output always carries the disclaimer.
+
+### Output fields (`AgentOutputBase`)
+
+| Field | Meaning |
+| --- | --- |
+| `agent_name`, `agent_version` | Which agent and version produced this |
+| `security` | `{symbol, exchange, currency}` |
+| `analysis_period` | `1M` … `5Y` |
+| `generated_at` | UTC timestamp |
+| `inputs_summary` | Free-form description of the inputs used (e.g. number of bars, periods) |
+| `metrics[]` | `MetricValue`: `name, value (float or null), unit, period, formula, inputs{}, status, reason` |
+| `findings[]` | `Finding`: `id, title, detail, direction (positive/negative/neutral/mixed), evidence[] (metric names or source URLs), confidence (high/medium/low)` |
+| `summary_text` | Plain-language explanation (LLM or template) |
+| `data_gaps[]` | `DataGap`: `field, reason, impact` |
+| `warnings[]` | Non-fatal problems (e.g. "template text used") |
+| `provenance[]` | `Provenance`: `source, source_url, retrieved_at, as_of_date` |
+| `status` | `completed` / `partial` / `failed` |
+| `llm_used` | Whether `summary_text` came from the LLM |
+| `duration_ms`, `error` | Timing; error message when failed |
+| `disclaimer` | "For research and educational purposes only. Not investment advice." |
+
+`MetricValue.status` is one of `ok`, `unavailable`, `insufficient_data` or `invalid_input`.
+Whenever `value` is null, `reason` says why.
+
+## Writing an agent
+
+```python
+from app.agents.common.base import BaseAgent
+from app.agents.registry import register_agent
+from app.llm.guardrails import narrate
+from app.llm.prompts import load_prompt
+
+@register_agent
+class TechnicalAgent(BaseAgent[TechnicalInput, TechnicalOutput]):
+    name = "technical"
+    version = "1.0.0"
+    description = "Describes past price behaviour with indicators."
+    input_model = TechnicalInput
+    output_model = TechnicalOutput
+
+    def __init__(self, llm: LLMClient | None) -> None:
+        self.llm = llm
+
+    async def _run(self, agent_input: TechnicalInput) -> TechnicalOutput:
+        metrics = compute_metrics(agent_input)          # pandas/numpy only
+        narration = await narrate(
+            self.llm,
+            system=load_prompt("technical"),
+            user=render_values(metrics),                 # the computed values, as text
+            allowed_numbers=[m.value for m in metrics] + [50, 200],  # + periods/thresholds used
+            template_text=template_summary(metrics),     # deterministic fallback
+        )
+        return TechnicalOutput(..., summary_text=narration.text, llm_used=narration.llm_used,
+                               warnings=narration.warnings)
+```
+
+## LLM client (`backend/app/llm/client.py`)
+
+- `LLMClient.complete_structured(system, user, response_model, temperature=0.2)` asks for a
+  single JSON object matching the model's JSON Schema and validates it with Pydantic. On
+  invalid JSON or a schema mismatch it **retries once**, showing the model its reply and the
+  validation error. A second failure raises `LLMValidationError`. A refusal raises
+  `LLMRefusalError`; provider failures raise `LLMTransportError`. All of these are `LLMError`.
+- Token usage is recorded for each call (`StructuredResult.usage`) and in total
+  (`LLMClient.usage`).
+- The provider sits behind the `LLMTransport` protocol. `AnthropicTransport` is implemented.
+  It uses the official `anthropic` SDK with model `LLM_MODEL` (default `claude-opus-5-5`).
+  - For models that support it, the request enables the server-side refusal fallback
+    (`fallbacks: "default"`): if the model declines on safety grounds, the API re-runs the
+    request on a fallback model instead of failing.
+  - `temperature` is part of the interface but is not sent to current Claude models, which
+    reject sampling parameters.
+- `get_llm_client()` returns `None` when no key is set or the provider is unsupported. Agents
+  then use template text.
+
+## Guardrails (`backend/app/llm/guardrails.py`)
+
+`assert_no_new_numbers(text, allowed_numbers, tolerance=0.01)` extracts every number from the
+text and compares it to the allowed values.
+
+- It understands `1,23,456.5`, `12.5%`, `−3`, and scale words (`lakh`, `crore`, `million`,
+  `billion`, `trillion`, `k/m/bn/cr`).
+- A percentage matches either `x` or `x/100`. Signs are ignored. The relative tolerance (1%)
+  allows for rounding.
+- These are not treated as numbers: ISO dates, month-name dates ("Dec 2025", "31 March 2025"),
+  period tokens (`1Y`, `3M`, `50d`), fiscal labels (`FY2025`, `Q3 2025`), and identifiers
+  (`SMA50`).
+- **Bare years are checked like any other number**; otherwise "could reach 2000" would pass as
+  a year. Pass the years you mean in `allowed_numbers`, or set `allow_years=True`.
+
+`narrate()` generates, checks, regenerates once with the offending numbers named, then falls
+back to the template.
+
+## Prompts (`backend/app/llm/prompts/*.md`)
+
+There is one system prompt per agent (`fundamental`, `technical`, `news`, `risk`,
+`supervisor`), loaded at runtime with `load_prompt(name)`. Every prompt states the rules (a
+test enforces this):
+
+- Use only the data provided; no outside knowledge.
+- Do not calculate; every number must appear in the data.
+- Do not predict prices.
+- No buy, sell or hold language, recommendations or targets.
+- Say "not available" for missing data.
+
+## API
+
+`GET /api/v1/agents` (auth required) returns `{"agents": [{name, version, description,
+input_schema, output_schema}]}`. The schemas are the Pydantic JSON Schemas of each agent's
+input and output models.
+
+- `POST /api/v1/agents/fundamental/run` with `{exchange, symbol, period?, peers?: [{exchange,
+  symbol}], fx?}` returns `FundamentalOutput`: metrics, `history[]`, `peer_comparison`,
+  `currency_check`. The input is assembled from the Module 2 services; an unavailable source
+  becomes a data gap, not an error.
+- `POST /api/v1/agents/technical/run` with `{exchange, symbol, period?, config?}` returns
+  `TechnicalOutput`: metrics, findings (conditions), `macd_crossovers[]`, `chart_data`,
+  `methodology[]`, `trend`, `config`. Short periods are computed on 3 years of closes for
+  warm-up and displayed for the requested period.
+
+- `POST /api/v1/agents/news/run` with `{exchange, symbol, days: 7|30|90}` returns
+  `NewsSentimentOutput`: `articles[]` (headline, grounded summary, url, source, source type,
+  published/retrieved times, sentiment, confidence, rationale, events, entities, flags),
+  `corporate_events[]` (one per story cluster, "Confirmed by official announcement" or
+  "Reported by media only", verified/unverified), `conflicts[]`, `aggregate`, `timeline[]`.
+  Article analyses are saved on `news_articles` and reused while the engines are unchanged.
+- `POST /api/v1/agents/risk/run` with `{exchange, symbol, period?, news_days?, config?}` runs the
+  Fundamental, Technical and News agents (any may fail; failures become data gaps), fetches the
+  benchmark (NIFTY 50 `^NSEI` for NSE/BSE, S&P 500 `^GSPC` for NYSE/Nasdaq) through the provider
+  registry, and returns `RiskOutput`: metrics, `drawdown`, `drawdown_chart`, `return_histogram`,
+  `risk_flags[]`, `cross_agent_conflicts[]`, `scenarios[]`, `data_confidence`, `limitations[]`.
+
+Formulas: docs/calculations.md → "Fundamental metrics", "Technical indicators", "News
+sentiment" and "Risk metrics".
+
+## News & Sentiment agent (`backend/app/agents/news_sentiment/`)
+
+Per article (only articles without a cached analysis from the same engines):
+
+1. **FinBERT** (`ProsusAI/finbert`, CPU, optional extra `.[ml]`) on headline + description →
+   label + probabilities.
+2. **LLM** (batches of 10) judges the impact on *this* company, not word polarity:
+   label, confidence, one-sentence rationale, event types (taxonomy only), counterparty / deal
+   value / dates **copied from the text** (anything not found verbatim is dropped) and a 1–3
+   sentence summary.
+3. **Final label**: LLM label if its confidence is high or medium, else FinBERT, else a
+   low-confidence LLM label; `model_disagreement` when both ran and differ. Without an LLM,
+   FinBERT alone (the output says so in `methods` and data gaps).
+4. **Summary guardrail**: every number in the summary must appear in the headline, description
+   or snippet. A failing summary is regenerated once; then the headline is used
+   (`summary_fallback`). Without an LLM the summary is the first sentences of the description.
+
+Per story cluster: an event entry with all source links and the earliest publication time.
+**Conflicts**: amounts stated in each source's text are compared by rule (same currency only);
+with an LLM, facts (deal value, date, counterparty, outcome) are also compared, and every value
+must be quoted from that source. An event is *unverified* when sources disagree or a single
+low-reliability source reports it (news matched only by an ambiguous alias or company feed).
+
+## Risk agent (`backend/app/agents/risk/`)
+
+- `risk_metrics.py`: pure functions (volatility reused from the Technical agent, drawdown,
+  historical VaR/CVaR, beta/correlation, downside deviation, worst day/week/month, down days).
+- `qualitative.py`: financial flags from the Fundamental output, general sector themes from the
+  editable `sector_risks.yaml` (labelled as general considerations), a rule table of
+  cross-agent conflicts (each listed with both sides, never resolved), missing/outdated
+  information, and the data-confidence score.
+- `scenarios.py`: 2–3 "If … then …" scenarios built only from the flags, conflicts and events
+  given. LLM scenarios must cite provided ids, add no numbers and use no probability, target or
+  advice language; otherwise deterministic templates are used.
+
+## Tests
+
+- `tests/unit/test_news_sentiment.py`: grounding guardrail and regeneration, quoted entities,
+  sentiment combination, aggregation maths (hand-computed), cluster weighting, rule and LLM
+  conflicts, official-vs-media labelling, caching (LLM and FinBERT mocked).
+- `tests/unit/test_risk.py`: MDD on 100, 120, 90, 95, 130 (−25%), VaR/CVaR on a known
+  distribution, beta of a 2× copy, conflict rules, missing agents, flags, scenarios.
+- `tests/integration/test_news_risk_agents.py`: both endpoints end to end with mocked sources.
+
+- `tests/unit/test_agents_foundation.py`: schema round-trip, failure capture, template fallback,
+  registry.
+- `tests/unit/test_llm.py`: client retry on invalid JSON (scripted fake transport), refusal and
+  transport errors, guardrail extraction, invented-number detection, narration fallback,
+  prompt rules.
+- `tests/integration/test_agents_endpoint.py`: `/agents` listing and auth.

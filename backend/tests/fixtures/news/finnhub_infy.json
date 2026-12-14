@@ -1,0 +1,24 @@
+[
+  {
+    "category": "company",
+    "datetime": 1796302800,
+    "headline": "ADR holders weigh outlook after guidance update",
+    "id": 1,
+    "image": "",
+    "related": "INFY",
+    "source": "Example Finance",
+    "summary": "Synthetic test item (company-filtered by the API, no company name in text).",
+    "url": "https://finance.example.test/adr-guidance"
+  },
+  {
+    "category": "company",
+    "datetime": 1796216400,
+    "headline": "Infosys ADR trading volume picks up",
+    "id": 2,
+    "image": "",
+    "related": "INFY",
+    "source": "Example Finance",
+    "summary": "Synthetic test item.",
+    "url": "https://finance.example.test/infy-volume"
+  }
+]

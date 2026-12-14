@@ -1,0 +1,4 @@
+[
+  {"id": "a1", "content": {"id": "a1", "contentType": "STORY", "title": "Infosys extends partnership with retailer", "summary": "Synthetic test item in yfinance content format.", "pubDate": "2026-12-01T03:00:00Z", "provider": {"displayName": "Example Yahoo Partner"}, "canonicalUrl": {"url": "https://finance.example.test/infosys-retailer?.tsrc=rss"}, "clickThroughUrl": null}},
+  {"id": "a2", "content": {"id": "a2", "contentType": "STORY", "title": "Old story outside the window", "summary": "x", "pubDate": "2026-08-01T03:00:00Z", "provider": {"displayName": "Example"}, "canonicalUrl": {"url": "https://finance.example.test/old"}}}
+]

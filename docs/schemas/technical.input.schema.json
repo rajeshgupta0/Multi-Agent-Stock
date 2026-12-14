@@ -1,0 +1,302 @@
+{
+  "$defs": {
+    "Bar": {
+      "description": "A validated daily bar (Module 2). Only rows with a valid close are passed in.",
+      "properties": {
+        "close": {
+          "exclusiveMinimum": 0,
+          "title": "Close",
+          "type": "number"
+        },
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Low"
+        },
+        "open": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Open"
+        },
+        "volume": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Volume"
+        }
+      },
+      "required": [
+        "date",
+        "close"
+      ],
+      "title": "Bar",
+      "type": "object"
+    },
+    "Exchange": {
+      "enum": [
+        "NSE",
+        "BSE",
+        "NYSE",
+        "NASDAQ"
+      ],
+      "title": "Exchange",
+      "type": "string"
+    },
+    "Provenance": {
+      "properties": {
+        "as_of_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of Date"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source",
+        "retrieved_at"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "SecurityRef": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "exchange": {
+          "$ref": "#/$defs/Exchange"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "exchange",
+        "currency"
+      ],
+      "title": "SecurityRef",
+      "type": "object"
+    },
+    "TechnicalConfig": {
+      "additionalProperties": false,
+      "description": "User-overridable parameters, each within bounds.",
+      "properties": {
+        "ema_periods": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Ema Periods",
+          "type": "array"
+        },
+        "macd_fast": {
+          "default": 12,
+          "maximum": 50,
+          "minimum": 2,
+          "title": "Macd Fast",
+          "type": "integer"
+        },
+        "macd_signal": {
+          "default": 9,
+          "maximum": 50,
+          "minimum": 2,
+          "title": "Macd Signal",
+          "type": "integer"
+        },
+        "macd_slow": {
+          "default": 26,
+          "maximum": 100,
+          "minimum": 3,
+          "title": "Macd Slow",
+          "type": "integer"
+        },
+        "overbought": {
+          "default": 70.0,
+          "maximum": 95,
+          "minimum": 50,
+          "title": "Overbought",
+          "type": "number"
+        },
+        "oversold": {
+          "default": 30.0,
+          "maximum": 50,
+          "minimum": 5,
+          "title": "Oversold",
+          "type": "number"
+        },
+        "rsi_period": {
+          "default": 14,
+          "maximum": 50,
+          "minimum": 2,
+          "title": "Rsi Period",
+          "type": "integer"
+        },
+        "sma_periods": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Sma Periods",
+          "type": "array"
+        },
+        "trend_short_window": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 5,
+          "title": "Trend Short Window",
+          "type": "integer"
+        },
+        "trend_window": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 20,
+          "title": "Trend Window",
+          "type": "integer"
+        },
+        "volatility_regime_band_pct": {
+          "default": 10.0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Volatility Regime Band Pct",
+          "type": "number"
+        },
+        "volatility_windows": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Volatility Windows",
+          "type": "array"
+        }
+      },
+      "title": "TechnicalConfig",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_period": {
+      "default": "1Y",
+      "enum": [
+        "1M",
+        "3M",
+        "6M",
+        "1Y",
+        "3Y",
+        "5Y"
+      ],
+      "title": "Analysis Period",
+      "type": "string"
+    },
+    "bars": {
+      "items": {
+        "$ref": "#/$defs/Bar"
+      },
+      "title": "Bars",
+      "type": "array"
+    },
+    "config": {
+      "$ref": "#/$defs/TechnicalConfig"
+    },
+    "currency": {
+      "title": "Currency",
+      "type": "string"
+    },
+    "display_from": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Display From"
+    },
+    "provenance": {
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "security": {
+      "$ref": "#/$defs/SecurityRef"
+    }
+  },
+  "required": [
+    "security",
+    "bars",
+    "currency"
+  ],
+  "title": "TechnicalInput",
+  "type": "object"
+}

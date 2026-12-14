@@ -1,0 +1,23 @@
+{
+ "label": "REAL market data captured once for calculation verification. Test use only.",
+ "source": "yfinance",
+ "source_url": "https://finance.yahoo.com/quote/AAPL",
+ "provider_symbol": "AAPL",
+ "symbol": "AAPL",
+ "exchange": "NASDAQ",
+ "currency": "USD",
+ "price_basis": "raw (auto_adjust=False; adj_close column kept)",
+ "price_window": {
+  "start": "2024-12-02",
+  "end_exclusive": "2026-12-01"
+ },
+ "retrieved_at": {
+  "prices": "2026-12-11T13:54:22.006554+00:00",
+  "income_annual": "2026-12-11T13:54:23.099195+00:00",
+  "income_quarterly": "2026-12-11T13:54:24.132787+00:00",
+  "balance_annual": "2026-12-11T13:54:25.678188+00:00",
+  "profile": "2026-12-11T13:54:26.222761+00:00"
+ },
+ "captured_by": "scripts/capture_verification_fixtures.py",
+ "captured_at": "2026-12-11T13:54:26.223761+00:00"
+}
