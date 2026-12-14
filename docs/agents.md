@@ -214,3 +214,27 @@ low-reliability source reports it (news matched only by an ambiguous alias or co
   transport errors, guardrail extraction, invented-number detection, narration fallback,
   prompt rules.
 - `tests/integration/test_agents_endpoint.py`: `/agents` listing and auth.
+
+## Running an agent on its own (runners)
+
+Every agent can be run without the Supervisor through one plain async function with the same
+shape. The common envelope lives in `backend/app/agents/common/schemas.py`:
+
+- `AgentRequest(company_name, ticker, market: NSE|BSE|NYSE|NASDAQ, analysis_period, user_id, task_id | None)`
+- `UpstreamOutputs(fundamental | None, technical | None, news | None)`, where `None` means that agent is unavailable.
+
+| Runner | Returns |
+| --- | --- |
+| `app.agents.fundamental.runner.run_fundamental_agent(req)` | `FundamentalOutput` |
+| `app.agents.technical.runner.run_technical_agent(req)` | `TechnicalOutput` |
+| `app.agents.news_sentiment.runner.run_news_agent(req)` | `NewsSentimentOutput` |
+| `app.agents.risk.runner.run_risk_agent(req, upstream)` | `RiskOutput` |
+
+A runner resolves the request to a listed security (unknown symbol: `AgentInputError`,
+code `SECURITY_NOT_FOUND`) and builds the agent's input with the same Module 2 services the
+API uses. Then it calls the agent. Runners hold no analysis logic of their own. Dependencies
+(DB sessions, providers, news sources, FinBERT, LLM) come from `RunnerDeps`: by default the
+application's real ones, while tests pass their own.
+
+`python -m scripts.check_agents [--ticker INFY --market NSE --period 1Y]` (from `backend/`)
+runs each agent alone with real provider data and prints a status table.

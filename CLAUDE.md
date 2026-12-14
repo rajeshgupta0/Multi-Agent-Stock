@@ -53,3 +53,21 @@ docker-compose.yml, Makefile, .env.example
 - Services contain business logic; routers stay thin.
 - Providers implement an abstract interface so a data source can be swapped.
 - Dates: store trade dates as `DATE`, timestamps as `TIMESTAMPTZ` (UTC). Frontend shows them in the user's local time zone, labelled.
+
+## Additions for Modules 6 and 7
+
+### Tech stack (additions)
+
+- **Multi-agent orchestration:** `langgraph` (latest stable, pinned exactly in `backend/pyproject.toml`) for the Supervisor workflow. Reference: https://docs.langchain.com/oss/python/langgraph/overview
+- `langchain-core` only where it is needed for LLM/tool integration with LangGraph; the provider-agnostic client in `backend/app/llm/` stays the way the app calls models.
+
+### Repository layout (additions)
+
+```
+/backend/app/supervisor/{state.py, nodes.py, workflow.py, validation.py, errors.py, conflicts.py, consolidate.py}
+```
+
+### Non-negotiable rules (additions)
+
+14. **The Supervisor only coordinates, validates, retries, detects conflicts and consolidates.** It never performs an agent's analysis itself, and it never writes the final report. Report generation is Module 8 (`backend/app/reports`).
+15. **Git: work only on feature branches; never push directly to main; open a pull request.**
