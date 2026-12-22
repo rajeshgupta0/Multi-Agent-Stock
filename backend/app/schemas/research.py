@@ -61,6 +61,13 @@ class AgentStatusOut(BaseModel):
     detail: str | None  # e.g. which fields a finished agent could not fill
 
 
+class ReportStageOut(BaseModel):
+    status: Literal[
+        "pending", "running", "completed", "partial", "failed", "skipped", "unavailable"
+    ]
+    detail: str | None
+
+
 class TaskStatusOut(BaseModel):
     """Live status of a task: the body of /status and of every `status` event."""
 
@@ -69,6 +76,7 @@ class TaskStatusOut(BaseModel):
     current_step: str | None  # workflow node; null when the task is finished
     agents: list[AgentStatusOut]
     warnings: list[str]
+    report: ReportStageOut  # "completed" overall also needs a generated report
     error: str | None
     updated_at: datetime | None
 

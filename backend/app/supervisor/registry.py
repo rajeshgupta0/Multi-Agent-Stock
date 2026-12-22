@@ -16,6 +16,7 @@ from app.agents.technical.runner import run_technical_agent
 from app.core.errors import AppError
 from app.core.markets import Exchange
 from app.models.security import Security
+from app.reports.workflow import make_reporter
 from app.services import search_service
 
 from .state import SupervisorSettings
@@ -24,6 +25,9 @@ Runner = Callable[[AgentRequest], Awaitable[Any]]
 RiskRunner = Callable[[AgentRequest, UpstreamOutputs], Awaitable[Any]]
 # (ticker, company_name, market) -> resolved security; raises UnresolvedCompanyError
 Resolver = Callable[[str, str, str], Awaitable[dict[str, Any]]]
+# ConsolidatedResearch (as JSON) -> {status, error, report_id}. Module 8 (app/reports) does the
+# work; it raises when no report could be stored.
+Reporter = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 class UnresolvedCompanyError(Exception):
@@ -37,6 +41,7 @@ class AgentRegistry:
     news: Runner
     risk: RiskRunner
     resolve: Resolver
+    report: Reporter
     settings: SupervisorSettings = field(default_factory=SupervisorSettings.from_settings)
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
@@ -92,5 +97,6 @@ def default_registry(
         news=lambda req: run_news_agent(req, deps=d),
         risk=lambda req, upstream: run_risk_agent(req, upstream, deps=d),
         resolve=make_resolver(d),
+        report=make_reporter(d),
         settings=settings or SupervisorSettings.from_settings(),
     )

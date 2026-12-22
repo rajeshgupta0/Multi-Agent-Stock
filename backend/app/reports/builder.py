@@ -1,536 +1,719 @@
-"""Build a Report from a task's ConsolidatedResearch and its summary (no new numbers).
+"""Builds the seven report sections from a ConsolidatedResearch.
 
-ConsolidatedResearch is the only source of content; the other arguments are cover-page facts
-about the task itself (who asked, when)."""
+Deterministic: every number is copied from a stored field (MetricRef) and every sentence is
+either a template around those values or text an agent already stored. The optional LLM text is
+added afterwards by explain.py. A section whose agent is unavailable holds only the reason.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
-from typing import Any
+from collections.abc import Iterable
+from datetime import datetime
 
-from app.agents.common.schemas import DISCLAIMER, AgentOutputBase, MetricValue
+from app.agents.common.schemas import DISCLAIMER, AgentOutputBase
 from app.agents.fundamental.schemas import FundamentalOutput
-from app.agents.news_sentiment.schemas import NewsSentimentOutput
-from app.agents.risk.schemas import RiskOutput
+from app.agents.news_sentiment.schemas import CorporateEvent, NewsSentimentOutput
+from app.agents.risk.schemas import FinancialRisk, RiskOutput
 from app.agents.technical.schemas import TechnicalOutput
 from app.supervisor.consolidate import ConsolidatedResearch
-from app.supervisor.progress import AGENT_STAGE
+from app.supervisor.state import AgentName
 
-from .model import (
-    Cell,
-    Cover,
-    Image,
-    MethodEntry,
-    Num,
-    Report,
+from .format import CURRENCIES, NA, label, show
+from .models import (
+    SECTION_TITLES,
+    ChartRef,
+    ConflictItem,
+    ConflictSide,
+    MetricRef,
+    NewsItem,
+    ReportMeta,
+    ReportTable,
+    ResearchReportDoc,
     Section,
-    SourceEntry,
-    Table,
-    Text,
+    SectionId,
+    Statement,
+    StatementKind,
+    citation_coverage,
+    completeness,
 )
-from .summary import ReportSummary
+from .sources import SourceBook
 
-AGENT_LABEL = {
+TECHNICAL_NOTE = (
+    "Technical indicators describe historical conditions and cannot guarantee future price "
+    "movements."
+)
+AGENT_LABEL: dict[str, str] = {
     "fundamental": "Fundamental",
     "technical": "Technical",
+    "news": "News & Sentiment",
     "news_sentiment": "News & Sentiment",
     "risk": "Risk",
-    "news": "News & Sentiment",  # the Supervisor's short name
 }
-NA = "Not available"
-CURRENCIES = {"INR", "USD"}
-
-ChartRenderer = Callable[[str, dict[str, Any]], Image]
-
-
-# ------------------------------------------------------------------ formatting
-
-
-def fmt(value: float | None, unit: str | None) -> str:
-    if value is None:
-        return NA
-    u = (unit or "").strip()
-    if u.startswith("%"):
-        return f"{value:,.2f}%{u[1:]}"
-    if u in CURRENCIES:
-        return f"{u} {value:,.2f}"
-    if u in ("count", "articles", "days", "trading days", "bars") or u.endswith("days"):
-        return f"{value:,.0f} {u}".strip() if float(value).is_integer() else f"{value:,.2f} {u}"
-    if abs(value) >= 1e6:
-        return f"{value:,.0f} {u}".strip()
-    return f"{value:,.4g} {u}".strip() if abs(value) < 1 else f"{value:,.2f} {u}".strip()
-
-
-def metric_num(agent: str, m: MetricValue) -> Num:
-    return Num(value=m.value, unit=m.unit, agent=agent, metric=m.name, display=fmt(m.value, m.unit))
-
-
-def path_num(agent: str, path: str, value: float | None, unit: str | None) -> Num:
-    return Num(value=value, unit=unit, agent=agent, path=path, display=fmt(value, unit))
-
-
-def label(name: str) -> str:
-    return name.replace("_", " ").replace(" pct", " %").strip().capitalize()
-
-
-def metrics_table(
-    agent: str, out: AgentOutputBase, title: str, names: Iterable[str] | None = None
-) -> Table:
-    wanted = list(names) if names is not None else [m.name for m in out.metrics]
-    rows: list[list[Cell]] = []
-    for name in wanted:
-        m = out.metric(name)
-        if m is None:
-            continue
-        rows.append(
-            [
-                Text(text=label(m.name)),
-                metric_num(agent, m),
-                Text(text=m.period or ""),
-                Text(text=m.reason or ("" if m.status == "ok" else m.status)),
-            ]
-        )
-    return Table(title=title, columns=["Metric", "Value", "Period", "Note"], rows=rows)
-
-
-def findings_bullets(out: AgentOutputBase) -> list[Text]:
-    return [
-        Text(text=f"{f.title} — {f.detail}" if f.detail and f.detail != f.title else f.title)
-        for f in out.findings
-    ]
+PRICE_BASED = {"pe_ratio", "pb_ratio", "market_cap"}
+# topic -> metrics, in reading order. History rows come first in "Revenue and earnings".
+FUNDAMENTAL_TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Revenue and earnings",
+        (
+            "revenue_growth_yoy",
+            "revenue_cagr",
+            "net_income_growth",
+            "eps_diluted",
+            "eps_diluted_growth",
+        ),
+    ),
+    (
+        "Profitability",
+        ("gross_margin", "operating_margin", "net_margin", "roe", "roa", "fcf_margin"),
+    ),
+    ("Debt levels", ("debt_to_equity", "net_debt", "interest_coverage")),
+    ("Financial stability", ("current_ratio", "free_cash_flow", "ocf_to_net_income")),
+    ("Valuation", ("pe_ratio", "pb_ratio", "market_cap")),
+)
+FUNDAMENTAL_REQUIRED = ("net_margin", "roe", "debt_to_equity", "pe_ratio", "pb_ratio")
+TECHNICAL_TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Price trend", ("close", "trend_slope")),
+    ("SMA", ("sma_5", "sma_20", "sma_50", "sma_200")),
+    ("EMA", ("ema_12", "ema_20", "ema_26", "ema_50")),
+    ("RSI", ("rsi_14",)),
+    ("MACD", ("macd_line", "macd_signal", "macd_histogram")),
+    ("Historical volatility", ("hv_20", "hv_60", "hv_full_period", "hv_20_median_1y")),
+)
+TECHNICAL_REQUIRED = ("sma_20", "sma_50", "ema_12", "ema_26", "rsi_14", "macd_line", "hv_20")
+RISK_TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Volatility", ("volatility_annualised", "benchmark_volatility_annualised", "beta")),
+    ("Maximum drawdown", ("max_drawdown_pct", "current_drawdown_pct")),
+    ("Daily loss measures", ("var_95_1d_pct", "cvar_95_1d_pct", "worst_day_pct")),
+)
+# Why an event type can matter to someone researching the company. General background, not a
+# claim about this company or its price.
+EVENT_RELEVANCE: dict[str, str] = {
+    "earnings_results": "Results show how revenue and profit actually developed.",
+    "guidance": "Guidance is management's own view of coming periods and is not a fact.",
+    "acquisition_merger": "Acquisitions can change size, debt and the business mix.",
+    "partnership_contract": "Contracts and partnerships can affect future revenue sources.",
+    "product_launch": "New products can change what the company sells and to whom.",
+    "management_change": "Leadership changes can lead to changes in strategy.",
+    "regulatory_legal": "Regulatory and legal matters can bring costs or restrictions.",
+    "dividend_buyback": "Dividends and buybacks change how cash is used.",
+    "credit_rating": "Rating changes can affect borrowing costs.",
+    "layoffs_restructuring": "Restructuring can change costs and capacity.",
+    "other": "It was reported about the company in the analysis window.",
+}
+EVENT_TOPICS: dict[str, str] = {
+    "earnings_results": "Earnings",
+    "guidance": "Earnings",
+    "acquisition_merger": "Acquisitions and partnerships",
+    "partnership_contract": "Acquisitions and partnerships",
+    "regulatory_legal": "Regulatory developments",
+}
 
 
-def gaps_notes(out: AgentOutputBase) -> list[str]:
-    notes = [f"{g.field}: {g.reason}" for g in out.data_gaps]
-    notes += out.warnings
-    if out.status == "failed":
-        notes.insert(0, f"This agent failed: {out.error or 'unknown error'}")
-    return notes
+# ------------------------------------------------------------------ helpers
 
 
-def unavailable(section_id: str, title: str, reason: str) -> Section:
-    return Section(id=section_id, title=title, paragraphs=[f"Not available: {reason}"])
-
-
-def conflicts_table(doc: ConsolidatedResearch) -> Table:
-    def side(agent: str, statement: str) -> str:
-        return f"{statement} ({AGENT_LABEL.get(agent, agent)})"
-
-    return Table(
-        title="Conflicting findings (both sides kept, not resolved)",
-        columns=["Type", "Finding A (agent)", "Finding B (agent)", "Why it needs attention"],
-        rows=[
-            [
-                Text(text=c.type.replace("_", " ")),
-                Text(text=side(c.finding_a.agent, c.finding_a.statement)),
-                Text(
-                    text="; ".join(
-                        side(x.agent, x.statement) for x in (c.finding_b, *c.other_findings)
-                    )
-                ),
-                Text(text=c.needs_attention_because),
-            ]
-            for c in doc.conflicts
-        ],
+def metric_ref(agent: AgentName, out: AgentOutputBase, name: str) -> MetricRef | None:
+    m = out.metric(name)
+    if m is None:
+        return None
+    return MetricRef(
+        agent=agent,
+        metric=name,
+        label=label(name),
+        value=m.value,
+        unit=m.unit,
+        period=m.period,
+        display=show(m.value, m.unit),
+        reason=m.reason,
     )
 
 
-# ------------------------------------------------------------------ sections
+def path_ref(
+    agent: AgentName,
+    path: str,
+    text: str,
+    value: float | None,
+    unit: str | None,
+    period: str | None = None,
+) -> MetricRef:
+    return MetricRef(
+        agent=agent,
+        path=path,
+        label=text,
+        value=value,
+        unit=unit,
+        period=period,
+        display=show(value, unit),
+    )
 
 
-def fundamental_section(out: FundamentalOutput) -> Section:
-    s = Section(id="fundamental", title="Fundamental Analysis", paragraphs=[out.summary_text])
-    s.tables.append(metrics_table("fundamental", out, "Ratios and key figures"))
-    if out.history:
-        periods: list[str] = []
-        for hist in out.history:
-            for p in hist.values:
-                key = p.period_end.isoformat()
-                if key not in periods:
-                    periods.append(key)
-        periods = periods[:5]
-        rows: list[list[Cell]] = []
-        for i, row in enumerate(out.history):
-            by_period = {p.period_end.isoformat(): (j, p) for j, p in enumerate(row.values)}
-            cells: list[Cell] = [Text(text=label(row.metric))]
-            for key in periods:
-                if key in by_period:
-                    j, p = by_period[key]
-                    cells.append(
-                        path_num("fundamental", f"/history/{i}/values/{j}/value", p.value, row.unit)
-                    )
-                else:
-                    cells.append(Text(text=NA))
-            cells.append(
-                path_num("fundamental", f"/history/{i}/change_pct", row.change_pct, "%")
-                if row.change_pct is not None
-                else Text(text=NA)
-            )
-            rows.append(cells)
-        s.tables.append(
-            Table(
-                title="Historical comparison (newest first)",
-                columns=["Metric", *periods, "Change vs previous"],
-                rows=rows,
-            )
+def value_statement(ref: MetricRef, topic: str, source_ids: list[str]) -> Statement:
+    """'Net margin: 16.44% (FY ending 2026-03-31).' or a limitation that says why not."""
+    if ref.value is None:
+        return Statement(
+            text=f"{ref.label}: not available ({ref.reason or 'no value stored'}).",
+            kind="limitation",
+            topic=topic,
         )
-    pc = out.peer_comparison
-    if pc and pc.company:
-        keys = list(pc.company)
-        peer_rows: list[list[Cell]] = []
-        for k in keys:
-            peer_row: list[Cell] = [
-                Text(text=label(k)),
-                path_num("fundamental", f"/peer_comparison/company/{k}", pc.company.get(k), None),
-                path_num(
-                    "fundamental", f"/peer_comparison/peer_median/{k}", pc.peer_median.get(k), None
-                ),
-                Text(text=pc.position.get(k, "n/a") if pc.position else "n/a"),
-            ]
-            peer_rows.append(peer_row)
-        s.tables.append(
-            Table(
-                title="Peer comparison",
-                columns=["Metric", "Company", "Peer median", "Position"],
-                rows=peer_rows,
-                caption=(pc.note or "")
-                + (
-                    f" Peers: {', '.join(p.symbol for p in pc.peers)}."
-                    if pc.peers
-                    else " No peers with data."
-                ),
+    when = f" ({ref.period})" if ref.period else ""
+    return Statement(
+        text=f"{ref.label}: {ref.display}{when}.",
+        kind="calculated",
+        topic=topic,
+        values=[ref],
+        source_ids=source_ids,
+    )
+
+
+def _say(kind: StatementKind, topic: str, text: str, ids: list[str] | None = None) -> Statement:
+    if kind in ("fact", "calculated") and not ids:
+        # Never presented as a sourced fact when the agent stored no provenance.
+        kind, text = "limitation", f"{text} (source not recorded)"
+    return Statement(text=text, kind=kind, topic=topic, source_ids=ids or [])
+
+
+def unavailable(section_id: SectionId, reason: str) -> Section:
+    return Section(
+        id=section_id,
+        title=SECTION_TITLES[section_id],
+        status="unavailable",
+        unavailable_reason=reason,
+    )
+
+
+def _finish(section_id: SectionId, missing: list[str], **content: object) -> Section:
+    return Section(
+        id=section_id,
+        title=SECTION_TITLES[section_id],
+        status="partial" if missing else "complete",
+        unavailable_reason="; ".join(missing) or None,
+        **content,  # type: ignore[arg-type]
+    )
+
+
+def _missing_metrics(out: AgentOutputBase, names: Iterable[str]) -> list[str]:
+    missing = []
+    for name in names:
+        m = out.metric(name)
+        if m is None or m.value is None:
+            missing.append(f"{label(name)}: {(m.reason if m else None) or 'no value stored'}")
+    return missing
+
+
+# ------------------------------------------------------------------ A-E
+
+
+def company_overview(doc: ConsolidatedResearch, book: SourceBook) -> Section:
+    p = doc.company_profile
+    listing = book.market or book.profile or book.statements
+    ids = book.profile
+    st: list[Statement] = []
+    quoted = f", quoted in {doc.currency}" if doc.currency else ""
+    line = f"{doc.company} is listed on {doc.market} under the ticker {doc.ticker}{quoted}."
+    st.append(_say("fact" if listing else "limitation", "Listing", line, listing[:1]))
+    missing: list[str] = []
+    fields = (
+        ("Sector", p.sector if p else None),
+        ("Industry", p.industry if p else None),
+        ("Country", p.country if p else None),
+        ("Website", p.website if p else None),
+        ("Description", p.description if p else None),
+    )
+    for name, value in fields:
+        if value and ids:
+            st.append(
+                _say("fact", name, value if name == "Description" else f"{name}: {value}.", ids)
             )
-        )
+        elif name in ("Sector", "Industry", "Description"):
+            st.append(_say("limitation", name, f"{name}: not available from the provider."))
+            missing.append(f"{name.lower()} not available")
+    return _finish("company_overview", missing, statements=st)
+
+
+def fundamental_analysis(out: FundamentalOutput, book: SourceBook) -> Section:
+    st: list[Statement] = []
+    missing = _missing_metrics(out, FUNDAMENTAL_REQUIRED)
+    rows = {r.metric: (i, r) for i, r in enumerate(out.history)}
+    for name in ("total_revenue", "net_income"):
+        if name in rows and rows[name][1].values and rows[name][1].values[0].value is not None:
+            i, row = rows[name]
+            point = row.values[0]
+            ref = path_ref(
+                "fundamental",
+                f"/history/{i}/values/0/value",
+                label(name),
+                point.value,
+                row.unit,
+                f"period ending {point.period_end.isoformat()}",
+            )
+            st.append(
+                Statement(
+                    text=f"{ref.label}: {ref.display} ({ref.period}), as reported.",
+                    kind="fact",
+                    topic="Revenue and earnings",
+                    values=[ref],
+                    source_ids=book.statements or book.market,
+                )
+            )
+        else:
+            missing.append(f"{label(name)}: not reported")
+    for topic, names in FUNDAMENTAL_TOPICS:
+        for name in names:
+            metric = metric_ref("fundamental", out, name)
+            if metric is None:
+                continue
+            ids = book.statements or book.market
+            if name in PRICE_BASED:
+                ids = [*book.market, *book.statements]
+            st.append(value_statement(metric, topic, ids))
+    for f in out.findings:
+        st.append(_say("interpretation", "Findings", _sentence(f.title, f.detail), book.statements))
     if out.currency_check and out.currency_check.note:
-        s.notes.append(out.currency_check.note)
-    s.bullets = findings_bullets(out)
-    s.notes += gaps_notes(out)
-    return s
-
-
-def technical_section(out: TechnicalOutput, charts: ChartRenderer | None) -> Section:
-    s = Section(id="technical", title="Technical Analysis", paragraphs=[out.summary_text])
-    if out.trend:
-        s.paragraphs.append(f"Trend classification: {out.trend} (see methodology).")
-    s.tables.append(metrics_table("technical", out, "Indicators (latest values)"))
-    if out.chart_data and charts is not None:
-        s.images.append(charts("technical", out.chart_data.model_dump(mode="json")))
-    elif out.chart_data is None:
-        s.images.append(
-            Image(
-                title="Price and moving averages",
-                alt="Price chart",
-                unavailable_reason="no chart data",
+        st.append(_say("limitation", "Currency", out.currency_check.note))
+    tables = [_history_table(out)] if out.history else []
+    if not out.history:
+        missing.append("historical performance: no annual statements")
+    peers = _peer_table(out)
+    if peers:
+        tables.append(peers)
+    else:
+        note = out.peer_comparison.note if out.peer_comparison else None
+        reason = note or "no peer companies with stored statements in the same industry"
+        st.append(
+            _say(
+                "limitation",
+                "Peer comparison",
+                f"Peer comparison not available: {reason.rstrip('.')}.",
             )
         )
-    s.bullets = findings_bullets(out)
-    s.notes += gaps_notes(out)
-    return s
+    return _finish("fundamental_analysis", missing, statements=st, tables=tables)
 
 
-def news_section(out: NewsSentimentOutput) -> Section:
-    s = Section(id="news", title="News & Sentiment", paragraphs=[out.summary_text])
-    if not out.news_available:
-        s.paragraphs.append(f"No news was available: {out.news_reason or 'no relevant articles'}.")
-    s.tables.append(metrics_table("news_sentiment", out, "Sentiment breakdown"))
-    if out.corporate_events:
-        s.tables.append(
-            Table(
-                title="Corporate events",
-                columns=["Type", "Event", "Confirmation", "Verification", "Sources"],
-                rows=[
-                    [
-                        Text(text=label(e.event_type)),
-                        Text(text=e.title, href=e.sources[0].url if e.sources else None),
-                        Text(text=e.confirmation),
-                        Text(
-                            text=e.verification
-                            + (" (conflicting reports)" if e.has_conflicts else "")
-                        ),
-                        Text(text=", ".join(src.source_name or src.url for src in e.sources)),
-                    ]
-                    for e in out.corporate_events
-                ],
-            )
-        )
-    for c in out.conflicts:
-        s.tables.append(
-            Table(
-                title=f"Conflicting reports — {label(c.field)}: {c.event_title}",
-                columns=["Source", "Reported value"],
-                rows=[
-                    [Text(text=v.source, href=v.url), Text(text=v.value)]
-                    for v in c.values_by_source
-                ],
-            )
-        )
-    if out.articles:
-        s.tables.append(
-            Table(
-                title="Articles analysed",
-                columns=["Headline", "Source", "Published (UTC)", "Retrieved (UTC)", "Sentiment"],
-                rows=[
-                    [
-                        Text(text=a.headline, href=a.url),
-                        Text(text=a.source_name or a.provider),
-                        Text(text=a.published_at.isoformat() if a.published_at else NA),
-                        Text(text=a.retrieved_at.isoformat()),
-                        Text(
-                            text=f"{a.sentiment or NA}{f' ({a.confidence})' if a.confidence else ''}"
-                        ),
-                    ]
-                    for a in out.articles[:25]
-                ],
-                caption=f"Showing {min(25, len(out.articles))} article(s)."
-                if len(out.articles) > 25
-                else None,
-            )
-        )
-    s.bullets = findings_bullets(out)
-    s.notes += gaps_notes(out)
-    return s
+def _sentence(title: str, detail: str) -> str:
+    title = title.rstrip(".") + "."
+    return title if not detail or detail.rstrip(".") + "." == title else f"{title} {detail}"
 
 
-def risk_section(out: RiskOutput, charts: ChartRenderer | None) -> Section:
-    s = Section(id="risk", title="Risk Assessment", paragraphs=[out.summary_text])
-    s.tables.append(metrics_table("risk", out, "Risk metrics"))
-    if out.drawdown_chart and charts is not None:
-        s.images.append(
-            charts(
-                "drawdown",
-                {
-                    **out.drawdown_chart.model_dump(mode="json"),
-                    "peak_date": out.drawdown.peak_date.isoformat()
-                    if out.drawdown and out.drawdown.peak_date
-                    else None,
-                    "trough_date": out.drawdown.trough_date.isoformat()
-                    if out.drawdown and out.drawdown.trough_date
-                    else None,
-                },
+def _history_table(out: FundamentalOutput) -> ReportTable:
+    periods = sorted({v.period_end for r in out.history for v in r.values}, reverse=True)[:5]
+    rows: list[list[MetricRef | str]] = []
+    for i, r in enumerate(out.history):
+        cells: list[MetricRef | str] = [label(r.metric)]
+        by_period = {v.period_end: (j, v) for j, v in enumerate(r.values)}
+        for p in periods:
+            j, v = by_period.get(p, (None, None))
+            if v is None:
+                cells.append(NA)
+                continue
+            path = f"/history/{i}/values/{j}/value"
+            cells.append(
+                path_ref("fundamental", path, label(r.metric), v.value, r.unit, p.isoformat())
             )
+        cells.append(
+            path_ref("fundamental", f"/history/{i}/change_pct", "Change", r.change_pct, "%")
         )
-    if out.risk_flags:
-        order = {"high": 0, "medium": 1, "low": 2}
-        flags = sorted(enumerate(out.risk_flags), key=lambda t: order[t[1].severity])
-        s.tables.append(
-            Table(
-                title="Risk flags",
-                columns=["Severity", "Category", "Flag", "Detail"],
-                rows=[
-                    [
-                        Text(text=f.severity),
-                        Text(text=f.category + (" (general)" if f.general else "")),
-                        Text(text=f.title),
-                        Text(text=f.detail),
-                    ]
-                    for _, f in flags
-                ],
-            )
-        )
-    for sc in out.scenarios:
-        s.bullets.append(Text(text=f"Scenario — {sc.title}: {sc.description}"))
-    if out.data_confidence:
-        dc = out.data_confidence
-        dc_rows: list[list[Cell]] = [
+        rows.append(cells)
+    return ReportTable(
+        title="Historical performance (newest first)",
+        columns=["Metric", *(p.isoformat() for p in periods), "Change vs previous"],
+        rows=rows,
+    )
+
+
+def _peer_table(out: FundamentalOutput) -> ReportTable | None:
+    pc = out.peer_comparison
+    if pc is None or not any(v is not None for v in pc.peer_median.values()):
+        return None
+    rows: list[list[MetricRef | str]] = []
+    for k in pc.company:
+        if pc.peer_median.get(k) is None:
+            continue
+        m = out.metric(k)
+        unit = m.unit if m else None
+        rows.append(
             [
-                Text(text="Total"),
-                path_num("risk", "/data_confidence/score", dc.score, "points"),
-                Text(text="out of 100"),
-                Text(text=dc.level),
+                label(k),
+                path_ref(
+                    "fundamental",
+                    f"/peer_comparison/company/{k}",
+                    label(k),
+                    pc.company.get(k),
+                    unit,
+                ),
+                path_ref(
+                    "fundamental",
+                    f"/peer_comparison/peer_median/{k}",
+                    label(k),
+                    pc.peer_median.get(k),
+                    unit,
+                ),
+                str(pc.position.get(k, "")),
             ]
-        ]
-        for i, comp in enumerate(dc.components):
-            dc_rows.append(
-                [
-                    Text(text=comp.name),
-                    path_num(
-                        "risk", f"/data_confidence/components/{i}/points", comp.points, "points"
-                    ),
-                    path_num(
-                        "risk",
-                        f"/data_confidence/components/{i}/max_points",
-                        comp.max_points,
-                        "points",
-                    ),
-                    Text(text=comp.detail),
-                ]
-            )
-        s.tables.append(
-            Table(
-                title="Data confidence",
-                columns=["Component", "Points", "Max", "Detail"],
-                rows=dc_rows,
+        )
+    names = ", ".join(f"{p.symbol} ({p.exchange})" for p in pc.peers)
+    return ReportTable(
+        title="Peer comparison",
+        columns=["Metric", "Company", "Peer median", "Position"],
+        rows=rows,
+        note=f"Peers: {names}. {pc.note or ''}".strip(),
+    )
+
+
+def technical_analysis(out: TechnicalOutput, book: SourceBook, charts: list[ChartRef]) -> Section:
+    st: list[Statement] = []
+    if out.trend:
+        st.append(
+            _say(
+                "calculated",
+                "Price trend",
+                f"The price trend over the trend window is classified as {out.trend}.",
+                book.market,
             )
         )
-    s.notes += out.sector_considerations
-    s.notes += gaps_notes(out)
-    return s
+    for topic, names in TECHNICAL_TOPICS:
+        for name in names:
+            ref = metric_ref("technical", out, name)
+            if ref is not None:
+                st.append(value_statement(ref, topic, book.market))
+    for f in out.findings:
+        st.append(
+            _say(
+                "interpretation", "Identified conditions", _sentence(f.title, f.detail), book.market
+            )
+        )
+    st.append(_say("limitation", "Note", TECHNICAL_NOTE))
+    missing = _missing_metrics(out, TECHNICAL_REQUIRED)
+    shown = [c for c in charts if c.id != "drawdown"]
+    return _finish("technical_analysis", missing, statements=st, charts=shown)
+
+
+def _event_statement(e: CorporateEvent, book: SourceBook) -> Statement:
+    when = f" ({e.earliest_published_at.date().isoformat()})" if e.earliest_published_at else ""
+    text = f"{e.title.rstrip('.')}{when}. {e.confirmation}."
+    if e.verification == "unverified":
+        text += " Could not be verified"
+        text += f": {'; '.join(e.unverified_reasons)}." if e.unverified_reasons else "."
+    text += f" Why it may be relevant: {EVENT_RELEVANCE[e.event_type]}"
+    ids = [book.by_url[s.url] for s in e.sources if s.url in book.by_url]
+    topic = "Official announcements" if e.official_confirmed else EVENT_TOPICS.get(e.event_type)
+    return _say("fact" if ids else "limitation", topic or "Other events", text, ids)
+
+
+OFFICIAL_SOURCES = ("sec_edgar", "nse_announcements", "bse_announcements", "investor_relations")
+
+
+def _official_gaps(out: NewsSentimentOutput) -> list[str]:
+    names = [g.reason.split(":")[0] for g in out.data_gaps if g.field == "news_source"]
+    return [label(n) for n in names if n.startswith(OFFICIAL_SOURCES)]
+
+
+def news_and_sentiment(out: NewsSentimentOutput, book: SourceBook) -> Section:
+    st: list[Statement] = []
+    news_ids = list(dict.fromkeys(book.by_url.values()))
+    missing: list[str] = []
+    items: list[NewsItem] = []
+    for a in out.articles:
+        items.append(
+            NewsItem(
+                headline=a.headline,
+                summary=a.summary,
+                source_name=a.source_name or a.provider,
+                source_type=a.source_type,
+                url=a.url,
+                published_at=a.published_at,
+                sentiment=a.sentiment,
+                confidence=a.confidence,
+                source_id=book.by_url[a.url],
+            )
+        )
+        if a.published_at is None:
+            st.append(
+                _say(
+                    "limitation", "Recent news", f"No publication date was given for: {a.headline}"
+                )
+            )
+    if out.articles:
+        for name in (
+            "article_count",
+            "positive_count",
+            "negative_count",
+            "neutral_count",
+            "sentiment_score",
+        ):
+            ref = metric_ref("news", out, name)
+            if ref is not None:
+                st.append(value_statement(ref, "Sentiment", news_ids))
+        if (score := out.metric("sentiment_score")) is None or score.value is None:
+            missing.append("sentiment could not be scored")
+    else:
+        reason = out.news_reason or "no relevant articles were found"
+        missing.append(reason)
+        st.append(_say("limitation", "Recent news", f"No recent news is shown: {reason}."))
+    st += [_event_statement(e, book) for e in out.corporate_events]
+    found = {s.topic for s in st}
+    if "Official announcements" not in found and (lost := _official_gaps(out)):
+        missing.append(f"official sources not searched: {', '.join(lost)}")
+    for topic in (
+        "Official announcements",
+        "Earnings",
+        "Acquisitions and partnerships",
+        "Regulatory developments",
+    ):
+        if topic not in found:
+            st.append(
+                _say("limitation", topic, f"{topic}: none found in the sources that were searched.")
+            )
+    return _finish("news_and_sentiment", missing, statements=st, news=items)
+
+
+def _risk_sources(item: FinancialRisk, book: SourceBook) -> list[str]:
+    times = {e.retrieved_at for e in item.evidence if e.retrieved_at}
+    exact = [e.source_id for e in book.entries.values() if e.retrieved_at in times]
+    return exact or book.statements or book.market
+
+
+def risk_assessment(out: RiskOutput, book: SourceBook, charts: list[ChartRef]) -> Section:
+    st: list[Statement] = []
+    missing = _missing_metrics(out, ("volatility_annualised", "max_drawdown_pct"))
+    price_ids = [*book.market, *book.benchmark]
+    if out.overall_risk:
+        o = out.overall_risk
+        ref = path_ref("risk", "/overall_risk/score", "Overall risk score", o.score, "points")
+        text = f"Overall historical risk level: {o.level} ({o.score} of {o.max_score} points)."
+        st.append(
+            Statement(
+                text=text,
+                kind="calculated",
+                topic="Overall risk",
+                values=[ref],
+                source_ids=price_ids,
+            )
+        )
+    for topic, names in RISK_TOPICS:
+        for name in names:
+            metric = metric_ref("risk", out, name)
+            if metric is not None:
+                ids = price_ids if name in ("beta",) or "benchmark" in name else book.market
+                st.append(value_statement(metric, topic, ids))
+    hv = out.historical_volatility
+    if hv and hv.label:
+        text = f"Volatility is {hv.label}: {hv.label_reason}."
+        st.append(_say("interpretation", "Volatility", text, price_ids))
+    mdd = out.maximum_drawdown
+    if mdd and mdd.peak_date and mdd.trough_date:
+        text = (
+            f"The largest fall ran from {mdd.peak_date.isoformat()} to "
+            f"{mdd.trough_date.isoformat()}: {mdd.recovery_status or 'recovery not known'}."
+        )
+        st.append(_say("calculated", "Maximum drawdown", text, book.market))
+    outcome = {
+        "identified": "identified",
+        "not_identified": "not identified",
+        "cannot_confirm": "cannot be confirmed",
+    }
+    for item in out.financial_risks:
+        severity = f" ({item.severity})" if item.severity else ""
+        text = f"{item.name}: {outcome[item.status]}{severity}. {item.reason}"
+        if item.status == "cannot_confirm":
+            st.append(_say("limitation", "Financial risks", text))
+            missing.append(f"{item.name} cannot be confirmed")
+        else:
+            st.append(_say("calculated", "Financial risks", text, _risk_sources(item, book)))
+    sector = out.sector_risks
+    if sector is None or not sector.available:
+        reason = (sector.reason if sector else None) or "sector not available"
+        st.append(_say("limitation", "Sector risks", f"Sector risks cannot be assessed: {reason}."))
+        missing.append("sector risks could not be assessed")
+    else:
+        for r in sector.items:
+            ids = [book.by_url[a.url] for a in r.articles if a.url in book.by_url]
+            if r.status == "supported_by_news" and ids:
+                text = f"{r.category.capitalize()}: {r.theme} Supported by recent news."
+                st.append(_say("interpretation", "Sector risks", text, ids))
+            else:
+                text = f"{r.category.capitalize()}: {r.theme} General sector consideration."
+                st.append(_say("interpretation", "Sector risks", text))
+    for issue in out.missing_or_outdated:
+        text = f"{issue.title.rstrip('.')}: {issue.detail}"
+        st.append(_say("limitation", "Missing or outdated information", text))
+        if issue.kind == "unavailable":
+            missing.append(issue.title)
+    for sc in out.scenarios:
+        text = f"{sc.title}: {sc.description} {sc.label}"
+        st.append(_say("interpretation", "Alternative scenarios", text))
+    if out.uncertainty:
+        st += [
+            _say("limitation", "Uncertainty and limitations", t)
+            for t in dict.fromkeys([*out.uncertainty.uncertain, *out.uncertainty.limitations])
+        ]
+    tables = []
+    if out.overall_risk:
+        tables.append(
+            ReportTable(
+                title="Overall risk score",
+                columns=["Component", "Points", "Maximum", "Basis"],
+                rows=[
+                    [
+                        label(c.name),
+                        path_ref(
+                            "risk",
+                            f"/overall_risk/score_breakdown/{i}/points",
+                            label(c.name),
+                            c.points,
+                            None,
+                        ),
+                        path_ref(
+                            "risk",
+                            f"/overall_risk/score_breakdown/{i}/max_points",
+                            label(c.name),
+                            c.max_points,
+                            None,
+                        ),
+                        c.detail,
+                    ]
+                    for i, c in enumerate(out.overall_risk.score_breakdown)
+                ],
+            )
+        )
+    shown = [c for c in charts if c.id == "drawdown"]
+    return _finish("risk_assessment", missing, statements=st, tables=tables, charts=shown)
+
+
+# ------------------------------------------------------------------ F, G
+
+
+def conflicting_findings(doc: ConsolidatedResearch) -> Section:
+    """Every conflict, with every side. An unavailable agent makes this section partial,
+    because some comparisons could not be made."""
+    items = [
+        ConflictItem(
+            type=c.type,
+            topic=c.topic.replace("_", " "),
+            severity=c.severity,
+            sides=[
+                ConflictSide(agent=s.agent, statement=s.statement, evidence=s.evidence)
+                for s in (c.finding_a, c.finding_b, *c.other_findings)
+            ],
+            why_it_matters=c.needs_attention_because,
+            reported_by=list(c.reported_by),
+        )
+        for c in doc.conflicts
+    ]
+    if len(doc.outputs()) < 2 and not items:
+        return unavailable(
+            "conflicting_findings", "at least two agents are needed to compare findings"
+        )
+    st = []
+    if not items:
+        st.append(
+            _say(
+                "interpretation",
+                "Conflicts",
+                "No conflicting findings were detected between the available agents and sources.",
+            )
+        )
+    missing = [
+        f"no comparison with {AGENT_LABEL[u.agent]} ({u.reason})" for u in doc.unavailable_sections
+    ]
+    return _finish("conflicting_findings", missing, statements=st, conflicts=items)
+
+
+def sources_and_limitations(doc: ConsolidatedResearch, book: SourceBook) -> Section:
+    if not book.entries:
+        return unavailable("sources_and_limitations", "no source was stored for this research")
+    st: list[Statement] = []
+    for u in doc.unavailable_sections:
+        st.append(
+            _say(
+                "limitation",
+                "Missing information",
+                f"{AGENT_LABEL[u.agent]} analysis: not available ({u.reason}).",
+            )
+        )
+    for agent, out in doc.outputs().items():
+        for g in out.data_gaps:
+            text = f"{AGENT_LABEL[agent]}: {label(g.field)}: {g.reason.rstrip('.')}. {g.impact}"
+            st.append(_say("limitation", "Missing information", text.rstrip(".") + "."))
+    confidence = doc.risk.data_confidence if doc.risk else None
+    if confidence:
+        text = f"Confidence in the data: {confidence.level} ({confidence.score:g} of 100 points)."
+        st.append(_say("limitation", "Overall uncertainty", text))
+    n = len(doc.conflicts)
+    text = (
+        "Some findings point in different directions; see Conflicting Findings."
+        if n
+        else "The available findings were not found to contradict each other."
+    )
+    st.append(_say("limitation", "Overall uncertainty", text))
+    st.append(
+        _say(
+            "limitation",
+            "Data limitations",
+            "All values describe the past, as retrieved at the times listed for each source.",
+        )
+    )
+    return _finish("sources_and_limitations", [], statements=st)
 
 
 # ------------------------------------------------------------------ report
 
 
-def _sources(doc: ConsolidatedResearch) -> list[SourceEntry]:
-    return [
-        SourceEntry(
-            name=p.source,
-            url=p.source_url,
-            retrieved_at=p.retrieved_at,
-            as_of=p.as_of_date.isoformat() if p.as_of_date else None,
-            used_by=[AGENT_STAGE[a] for a in p.used_by],
-        )
-        for p in doc.provenance
+def build_sections(
+    doc: ConsolidatedResearch, book: SourceBook, charts: list[ChartRef]
+) -> list[Section]:
+    f, t, n, r = doc.fundamental, doc.technical, doc.news, doc.risk
+    why = doc.unavailable_reason
+    sections = [
+        company_overview(doc, book),
+        fundamental_analysis(f, book)
+        if f
+        else unavailable("fundamental_analysis", why("fundamental")),
+        technical_analysis(t, book, charts)
+        if t
+        else unavailable("technical_analysis", why("technical")),
+        news_and_sentiment(n, book) if n else unavailable("news_and_sentiment", why("news")),
+        risk_assessment(r, book, charts) if r else unavailable("risk_assessment", why("risk")),
+        conflicting_findings(doc),
+        sources_and_limitations(doc, book),
     ]
+    for s in sections:
+        cited = [i for st in s.statements for i in st.source_ids]
+        book.mark_used(s.id, cited + [item.source_id for item in s.news])
+    return sections
 
 
-def _methodology(outputs: dict[str, AgentOutputBase]) -> list[MethodEntry]:
-    rows: list[MethodEntry] = []
-    seen: set[tuple[str, str]] = set()
-    for agent, out in outputs.items():
-        if isinstance(out, TechnicalOutput):
-            for tm in out.methodology:
-                rows.append(
-                    MethodEntry(
-                        agent=agent, item=tm.indicator, formula=tm.formula, period=tm.period
-                    )
-                )
-                seen.add((agent, tm.indicator))
-        if isinstance(out, RiskOutput):
-            for r in out.methodology:
-                rows.append(MethodEntry(agent=agent, item=r.metric, formula=r.formula, period=None))
-                seen.add((agent, r.metric))
-        for mv in out.metrics:
-            if (agent, mv.name) not in seen and mv.formula:
-                seen.add((agent, mv.name))
-                rows.append(
-                    MethodEntry(
-                        agent=agent, item=label(mv.name), formula=mv.formula, period=mv.period
-                    )
-                )
-    return rows
-
-
-def _summary_section(doc: ConsolidatedResearch, summary: ReportSummary) -> Section:
-    ex = Section(id="summary", title="Executive Summary", paragraphs=[summary.executive_summary])
-    ex.tables.append(
-        Table(
-            title="Agent coverage",
-            columns=["Agent", "Status", "Note"],
-            rows=[
-                [
-                    Text(text=AGENT_LABEL[a.agent]),
-                    Text(text=a.status),
-                    Text(text=f"{NA}: {a.error}" if a.error else ""),
-                ]
-                for a in summary.coverage.agents
-            ],
-        )
-    )
-    if doc.conflicts:
-        ex.tables.append(conflicts_table(doc))
-    for g in summary.themes:
-        for f in g.findings:
-            ex.bullets.append(Text(text=f"{g.label}: {f.title}"))
-        if not g.available:
-            ex.notes.append(f"{g.label} — {NA}: {g.reason}")
-    ex.notes += summary.warnings
-    return ex
-
-
-def build_report(
+def assemble(
+    doc: ConsolidatedResearch,
+    sections: list[Section],
+    book: SourceBook,
     *,
-    research: ConsolidatedResearch,
-    summary: ReportSummary,
-    created_at: datetime,
-    completed_at: datetime | None,
-    prepared_for: str,
-    charts: ChartRenderer | None = None,
-    now: datetime | None = None,
-) -> Report:
-    outputs: dict[str, AgentOutputBase] = {AGENT_STAGE[a]: o for a, o in research.outputs().items()}
-    company, symbol, exchange = research.company, research.ticker, research.market
-    currency = research.currency or NA
-    profile = research.company_profile
-    sections: list[Section] = [_summary_section(research, summary)]
-
-    # Company profile (text fields only; numbers appear only where an agent stored them)
-    prof = Section(id="profile", title="Company Profile")
-    rows: list[list[Cell]] = [
-        [Text(text="Name"), Text(text=company)],
-        [Text(text="Symbol"), Text(text=f"{symbol} ({exchange})")],
-        [Text(text="Currency"), Text(text=currency)],
-    ]
-    for key in ("sector", "industry", "country"):
-        value = getattr(profile, key) if profile else None
-        rows.append([Text(text=key.capitalize()), Text(text=value or NA)])
-    website = profile.website if profile else None
-    rows.append([Text(text="Website"), Text(text=website or NA, href=website)])
-    prof.tables.append(Table(columns=["Field", "Value"], rows=rows))
-    if profile and profile.description:
-        prof.paragraphs.append(profile.description)
-    if profile and profile.source:
-        at = profile.retrieved_at.isoformat() if profile.retrieved_at else NA
-        prof.notes.append(f"Profile source: {profile.source}, retrieved {at}.")
-    sections.append(prof)
-
-    r = research.risk
-    sections += [
-        fundamental_section(research.fundamental)
-        if research.fundamental
-        else unavailable(
-            "fundamental", "Fundamental Analysis", research.unavailable_reason("fundamental")
+    executive_summary: str,
+    method: str,
+    warnings: list[str],
+    now: datetime,
+) -> ResearchReportDoc:
+    sources = book.all()
+    times = [s.retrieved_at for s in sources]
+    return ResearchReportDoc(
+        title=f"{doc.company} ({doc.ticker}, {doc.market}): research report",
+        meta=ReportMeta(
+            task_id=doc.task_id,
+            company=doc.company,
+            ticker=doc.ticker,
+            exchange=doc.market,
+            currency=doc.currency if doc.currency in CURRENCIES else None,
+            analysis_period=doc.analysis_period,
+            overall_status=doc.overall_status,
+            generated_at=now,
+            data_retrieved_from=min(times, default=None),
+            data_retrieved_to=max(times, default=None),
         ),
-        technical_section(research.technical, charts)
-        if research.technical
-        else unavailable(
-            "technical", "Technical Analysis", research.unavailable_reason("technical")
-        ),
-        news_section(research.news)
-        if research.news
-        else unavailable("news", "News & Sentiment", research.unavailable_reason("news")),
-        risk_section(r, charts)
-        if r
-        else unavailable("risk", "Risk Assessment", research.unavailable_reason("risk")),
-    ]
-
-    # Data quality & limitations
-    dq = Section(id="quality", title="Data Quality & Limitations")
-    dq.notes += [
-        f"{AGENT_LABEL[u.agent]} — {NA}: {u.reason}" for u in research.unavailable_sections
-    ]
-    for agent, out in outputs.items():
-        for gap in out.data_gaps:
-            dq.bullets.append(
-                Text(text=f"{AGENT_LABEL[agent]} — {gap.field}: {gap.reason} ({gap.impact})")
-            )
-    if r:
-        dq.notes += r.limitations
-    dq.notes.append(
-        "All values describe historical data as retrieved at the times listed under Sources. "
-        "Technical indicators and risk metrics are descriptive of the past and are not forecasts."
-    )
-    sections.append(dq)
-
-    report = Report(
-        title=f"{company} ({symbol}, {exchange}) — research report",
-        cover=Cover(
-            company=company,
-            symbol=symbol,
-            exchange=exchange,
-            currency=currency,
-            analysis_period=research.analysis_period,
-            status=research.overall_status,
-            generated_at=now or datetime.now(UTC),
-            task_created_at=created_at,
-            task_completed_at=completed_at,
-            prepared_for=prepared_for,
-            task_id=research.task_id,
-        ),
+        executive_summary=executive_summary,
+        executive_summary_method=method,  # type: ignore[arg-type]
         sections=sections,
-        sources=_sources(research),
-        methodology=_methodology(outputs),
-        data_snapshot=research.data_snapshot,
+        sources=sources,
+        completeness=completeness(sections),
+        citation_coverage=citation_coverage(sections, sources),
+        warnings=warnings,
         disclaimer=DISCLAIMER,
     )
-    return report

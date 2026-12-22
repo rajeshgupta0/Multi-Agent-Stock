@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.core.errors import AppError
 from app.core.markets import DEFAULT_ANALYSIS_PERIOD, DEFAULT_PREFERRED_MARKETS
 from app.models.security import Security
-from app.models.user_data import ResearchTask, UserPreferences, WatchlistItem
+from app.models.user_data import ResearchTask, SavedStock, UserPreferences
 from app.schemas.user_data import PreferencesIn
 
 
@@ -27,23 +27,23 @@ def _not_found(what: str) -> AppError:
 # ------------------------------------------------------------------ watchlist
 
 
-async def list_watchlist(db: AsyncSession, user_id: uuid.UUID) -> list[WatchlistItem]:
+async def list_watchlist(db: AsyncSession, user_id: uuid.UUID) -> list[SavedStock]:
     result = await db.execute(
-        select(WatchlistItem)
-        .where(WatchlistItem.user_id == user_id)
-        .options(selectinload(WatchlistItem.security))
-        .order_by(WatchlistItem.added_at.desc(), WatchlistItem.id)
+        select(SavedStock)
+        .where(SavedStock.user_id == user_id)
+        .options(selectinload(SavedStock.security))
+        .order_by(SavedStock.added_at.desc(), SavedStock.id)
     )
     return list(result.scalars().all())
 
 
 async def get_watchlist_item(
     db: AsyncSession, user_id: uuid.UUID, item_id: uuid.UUID
-) -> WatchlistItem:
+) -> SavedStock:
     result = await db.execute(
-        select(WatchlistItem)
-        .where(WatchlistItem.id == item_id, WatchlistItem.user_id == user_id)
-        .options(selectinload(WatchlistItem.security))
+        select(SavedStock)
+        .where(SavedStock.id == item_id, SavedStock.user_id == user_id)
+        .options(selectinload(SavedStock.security))
     )
     item = result.scalar_one_or_none()
     if item is None:
@@ -53,15 +53,15 @@ async def get_watchlist_item(
 
 async def add_to_watchlist(
     db: AsyncSession, user_id: uuid.UUID, security: Security, note: str | None
-) -> WatchlistItem:
+) -> SavedStock:
     existing = await db.execute(
-        select(WatchlistItem.id).where(
-            WatchlistItem.user_id == user_id, WatchlistItem.security_id == security.security_id
+        select(SavedStock.id).where(
+            SavedStock.user_id == user_id, SavedStock.security_id == security.security_id
         )
     )
     if existing.scalar_one_or_none() is not None:
         raise _already_in_watchlist(security)
-    item = WatchlistItem(user_id=user_id, security_id=security.security_id, note=note)
+    item = SavedStock(user_id=user_id, security_id=security.security_id, note=note)
     db.add(item)
     try:
         await db.commit()
@@ -81,7 +81,7 @@ def _already_in_watchlist(security: Security) -> AppError:
 
 async def update_watchlist_note(
     db: AsyncSession, user_id: uuid.UUID, item_id: uuid.UUID, note: str | None
-) -> WatchlistItem:
+) -> SavedStock:
     item = await get_watchlist_item(db, user_id, item_id)
     item.note = note
     await db.commit()
@@ -90,9 +90,9 @@ async def update_watchlist_note(
 
 async def remove_from_watchlist(db: AsyncSession, user_id: uuid.UUID, item_id: uuid.UUID) -> None:
     result = await db.execute(
-        delete(WatchlistItem)
-        .where(WatchlistItem.id == item_id, WatchlistItem.user_id == user_id)
-        .returning(WatchlistItem.id)
+        delete(SavedStock)
+        .where(SavedStock.id == item_id, SavedStock.user_id == user_id)
+        .returning(SavedStock.id)
     )
     if result.scalar_one_or_none() is None:
         raise _not_found("Watchlist item")
@@ -147,9 +147,30 @@ async def update_preferences(
 
 
 async def list_research(
-    db: AsyncSession, user_id: uuid.UUID, *, page: int, size: int, symbol: str | None
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    page: int,
+    size: int,
+    symbol: str | None = None,
+    q: str | None = None,
+    status: str | None = None,
+    exchange: str | None = None,
 ) -> tuple[list[ResearchTask], int]:
+    """`q` matches part of the company name or ticker; `symbol` is an exact ticker."""
     conditions = [ResearchTask.user_id == user_id]
+    if q and q.strip():
+        term = q.strip()
+        conditions.append(
+            or_(
+                Security.symbol.icontains(term, autoescape=True),
+                Security.name.icontains(term, autoescape=True),
+            )
+        )
+    if status:
+        conditions.append(ResearchTask.status == status)
+    if exchange:
+        conditions.append(Security.exchange == exchange)
     if symbol:
         conditions.append(Security.symbol == symbol.strip().upper())
 

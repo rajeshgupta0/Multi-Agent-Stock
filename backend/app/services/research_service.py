@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.markets import AGENT_NAMES
 from app.models.security import Security
-from app.models.user_data import AgentRun, ResearchTask
+from app.models.user_data import AgentResult, ResearchTask
 from app.services.user_data_service import get_research
 from app.supervisor.progress import initial_progress, status_view
 from app.supervisor.state import SupervisorSettings
@@ -84,12 +84,12 @@ async def rerun(
     )
 
 
-async def agent_runs(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> list[AgentRun]:
+async def agent_runs(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> list[AgentResult]:
     result = await db.execute(
-        select(AgentRun)
-        .join(ResearchTask, ResearchTask.task_id == AgentRun.task_id)
-        .where(AgentRun.task_id == task_id, ResearchTask.user_id == user_id)
-        .order_by(AgentRun.started_at)
+        select(AgentResult)
+        .join(ResearchTask, ResearchTask.task_id == AgentResult.task_id)
+        .where(AgentResult.task_id == task_id, ResearchTask.user_id == user_id)
+        .order_by(AgentResult.started_at)
     )
     return list(result.scalars().all())
 

@@ -28,12 +28,15 @@ graph TD;
 	risk_analysis(risk_analysis)
 	identify_conflicts(identify_conflicts)
 	prepare_consolidated_output(prepare_consolidated_output)
+	generate_report(generate_report)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> understand_request;
 	fundamental_analysis --> validate_results;
 	identify_conflicts --> prepare_consolidated_output;
 	mark_unavailable --> risk_analysis;
 	news_analysis --> validate_results;
+	prepare_consolidated_output -.-> __end__;
+	prepare_consolidated_output -.-> generate_report;
 	retry_failed_agents --> validate_results;
 	risk_analysis -.-> identify_conflicts;
 	technical_analysis --> validate_results;
@@ -44,12 +47,11 @@ graph TD;
 	validate_results -.-> mark_unavailable;
 	validate_results -.-> retry_failed_agents;
 	validate_results -.-> risk_analysis;
-	prepare_consolidated_output --> __end__;
+	generate_report --> __end__;
 	risk_analysis -.-> risk_analysis;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc
-
 ```
 
 ## Nodes
@@ -64,6 +66,7 @@ graph TD;
 | `risk_analysis` | the available results | `risk_result`, `agent_status`, `errors`, `retry_count` |
 | `identify_conflicts` | the four results | `conflicts`, `warnings` for comparisons that were not possible |
 | `prepare_consolidated_output` | everything | `final_data` |
+| `generate_report` | `final_data` | `report_result`. Calls Module 8 through the registry, only when the run is `completed` or `partial`. If it fails, the results are already stored: the task ends as `partial` and the page offers "Regenerate report" |
 
 A node returns only the keys it changes and never raises.
 
@@ -83,7 +86,7 @@ A node returns only the keys it changes and never raises.
 | after `risk_analysis` | failed and may be retried: `risk_analysis` again. Otherwise: `identify_conflicts` |
 
 The retry limits end both loops. `recursion_limit` (25) is only a safety net: the longest possible
-run takes 22 steps, with the highest retry setting allowed (5).
+run takes 23 steps, with the highest retry setting allowed (5).
 
 ## State
 
