@@ -355,9 +355,9 @@ def get_llm_client(settings: Settings | None = None) -> LLMClient | None:
         return None
     provider = settings.LLM_PROVIDER.strip().lower()
     pricing = (
-        LLMPricing(settings.LLM_COST_INPUT_PER_MTOK, settings.LLM_COST_OUTPUT_PER_MTOK)
-        if settings.LLM_COST_INPUT_PER_MTOK is not None
-        and settings.LLM_COST_OUTPUT_PER_MTOK is not None
+        LLMPricing(settings.LLM_INPUT_PRICE_PER_MTOK, settings.LLM_OUTPUT_PRICE_PER_MTOK)
+        if settings.LLM_INPUT_PRICE_PER_MTOK is not None
+        and settings.LLM_OUTPUT_PRICE_PER_MTOK is not None
         else None
     )
     if provider == "anthropic":

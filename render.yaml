@@ -1,0 +1,30 @@
+# Render blueprint for the API (free web service). Every "sync: false" value is typed into the
+# Render dashboard, never into this file. Steps: docs/deployment.md
+services:
+  - type: web
+    name: stocksage-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile.prod
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    autoDeploy: false            # GitHub Actions calls the deploy hook after the tests pass
+    envVars:
+      - { key: ENVIRONMENT, value: production }
+      - { key: DATABASE_URL, sync: false }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: FRONTEND_ORIGIN, sync: false }
+      - { key: COOKIE_SECURE, value: "true" }
+      - { key: COOKIE_SAMESITE, value: lax }
+      - { key: HSTS_ENABLED, value: "true" }
+      - { key: FORWARDED_ALLOW_IPS, value: "*" }
+      - { key: SENTIMENT_ENGINE, value: llm }
+      - { key: WITH_CHARTS, value: "false" }          # Chromium does not fit in 512 MB
+      - { key: REPORT_CHARTS_ENABLED, value: "false" }
+      - { key: DB_POOL_SIZE, value: "3" }
+      - { key: DB_MAX_OVERFLOW, value: "2" }
+      - { key: ADMIN_EMAILS, sync: false }
+      - { key: LLM_API_KEY, sync: false }
+      - { key: SEC_USER_AGENT, sync: false }
+      - { key: NEWSAPI_KEY, sync: false }
+      - { key: FINNHUB_API_KEY, sync: false }

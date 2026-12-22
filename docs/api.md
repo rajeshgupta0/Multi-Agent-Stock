@@ -1,6 +1,10 @@
 # API reference
 
-Base path: `/api/v1`. Interactive OpenAPI docs: `/api/v1/docs`.
+Base path: `/api/v1`. Interactive OpenAPI docs: `/docs` (it lists every endpoint with a description
+and an example body). Postman: import
+[postman/StockSage.postman_collection.json](postman/StockSage.postman_collection.json) and set its
+`email` and `password` variables; the login request stores the token. Both come from the code:
+`python -m scripts.export_postman`.
 
 ## Conventions
 
@@ -17,6 +21,8 @@ Base path: `/api/v1`. Interactive OpenAPI docs: `/api/v1/docs`.
 | 404    | `SECURITY_NOT_FOUND`   | No such listed security                                    |
 | 409    | `ALREADY_IN_WATCHLIST` | The security is already on your watchlist                  |
 | 503    | `PROVIDER_UNAVAILABLE` | Market data providers failed (timeouts, 5xx, rate limits) and nothing local matched |
+| 503    | `PROVIDER_BUSY`        | The data provider limits requests; try again after `Retry-After` seconds |
+| 503    | `DATABASE_UNAVAILABLE` | The database cannot be reached; the web app shows a banner until it is back |
 | 422    | `VALIDATION_ERROR`     | Body/query failed validation; `details` lists `{loc, msg, type}` (submitted values are never echoed) |
 | 429    | `RATE_LIMITED`         | Too many attempts; `Retry-After` header and `details.retry_after_seconds` |
 | 500    | `INTERNAL_ERROR`       | Unexpected server error                                    |
@@ -131,6 +137,16 @@ registration rules. On success **all refresh tokens of the user are revoked** an
 cleared. The client must log in again.
 Errors: `400 INVALID_CURRENT_PASSWORD`, `422 VALIDATION_ERROR`, `401 UNAUTHORIZED`.
 
+### `DELETE /auth/me` → `204`  🔒
+
+Body: `{"password": "..."}`. Deletes the account and everything that belongs to it.
+Errors: `400 INVALID_CURRENT_PASSWORD`, `401 UNAUTHORIZED`, `429 RATE_LIMITED`.
+
+### Origin check
+
+`/auth/refresh` and `/auth/logout` use the cookie. A request whose `Origin` header is not one of
+`FRONTEND_ORIGIN` gets `403 ORIGIN_NOT_ALLOWED`.
+
 ### Rate limits
 
 `/auth/login` and `/auth/register` allow `AUTH_RATE_LIMIT_PER_MINUTE` (default 5) attempts per
@@ -243,7 +259,6 @@ Prices are not part of the watchlist response yet.
 | `GET /research/{task_id}` | `ResearchTask` + `agent_outputs`, `supervisor_output` (`ConsolidatedResearch`), `agent_runs` (one row per attempt) |
 | `GET /research/{task_id}/events` | Server-Sent Events: `status` with the same object as `/status` on every change, then `done` |
 | `GET /research/{task_id}/summary` | `ReportSummary`: executive summary, themes, conflicts, unavailable sections. Written once by the report module, then stored. `409 REPORT_NOT_READY` until the task is `completed` or `partial` |
-| `GET /research/{task_id}/report?format=html\|pdf\|md\|json` | The report. In `json`, `outputs` is `{consolidated_research, summary}` |
 | `DELETE /research/{task_id}` | `204` |
 
 ResearchTask: `{task_id, status, analysis_period, requested_agents, started_at, completed_at,
@@ -254,6 +269,25 @@ last_error_kind, last_error_message, started_at, finished_at, duration_ms, detai
 authentication and rate limit. Agent status values: `pending running retrying completed
 unavailable skipped`. Schemas: `docs/schemas/consolidated_research.schema.json`,
 `docs/schemas/report_summary.schema.json`.
+
+---
+
+## Reports 🔒
+
+| Method & path | Result |
+| --- | --- |
+| `GET /research/{task_id}/report?format=pdf\|md\|json` | The stored file, e.g. `INFY_NSE_2026-12-22_report.pdf` |
+| `POST /research/{task_id}/report/regenerate` | `201`; a new version from the same results |
+| `GET /reports` | The newest report of each of your runs |
+| `GET /reports/{report_id}` | The structured report for the viewer |
+
+Another user's task or report → `404`.
+
+## Administration 🔒
+
+`GET /admin/metrics` returns the evaluation metrics over the newest 500 finished runs: completion
+rate and times per agent, citation coverage, completeness, link checks and LLM cost. Accounts not
+listed in `ADMIN_EMAILS` get `404`.
 
 ---
 

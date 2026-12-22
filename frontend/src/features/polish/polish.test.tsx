@@ -104,7 +104,13 @@ const summary = {
     },
   ],
   recent_reports: [
-    { task_id: 't-1', report_id: 'r-1', status: 'generated', generated_at: '2026-12-09T11:00:00Z', security: INFY },
+    {
+      task_id: 't-1',
+      report_id: 'r-1',
+      status: 'generated',
+      generated_at: '2026-12-09T11:00:00Z',
+      security: INFY,
+    },
   ],
   freshness: {
     oldest_retrieved_at: '2026-12-09T12:00:00Z',
@@ -134,10 +140,7 @@ test('workspace dashboard: watchlist cards, sparkline text alternative, freshnes
   expect(within(tcs).getByText(/Not available: no stored prices yet/)).toBeInTheDocument()
   expect(screen.getByText('1 stale · 1 without prices')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'INFY · 1Y' })).toHaveAttribute('href', '/research/t-1')
-  expect(screen.getByRole('link', { name: 'INFY report' })).toHaveAttribute(
-    'href',
-    '/reports/r-1',
-  )
+  expect(screen.getByRole('link', { name: 'INFY report' })).toHaveAttribute('href', '/reports/r-1')
 })
 
 const compareBody = {
@@ -487,7 +490,9 @@ test('fundamentals tab shows ratios with formula tooltips, history, peers and ga
   renderRoute('/stock/NSE/INFY?tab=fundamentals')
   const pe = await screen.findByTestId('fundamental-metric-pe_ratio')
   expect(pe).toHaveTextContent('24.31×')
-  expect(within(pe).getByRole('button', { name: 'How P/E ratio is calculated' })).toBeInTheDocument()
+  expect(
+    within(pe).getByRole('button', { name: 'How P/E ratio is calculated' }),
+  ).toBeInTheDocument()
   expect(screen.getByTestId('fundamental-metric-debt_to_equity')).toHaveTextContent('Not available')
   expect(screen.getByRole('table', { name: 'Reported history (newest first)' })).toHaveTextContent(
     'declining',

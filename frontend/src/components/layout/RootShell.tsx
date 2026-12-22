@@ -6,6 +6,7 @@ import { restoreSession } from '@/api/auth'
 import { setSessionExpiredHandler } from '@/api/client'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { OfflineBanner } from '@/components/OfflineBanner'
+import { ServiceBanner } from '@/components/ServiceBanner'
 import { Toaster } from '@/components/ui/Toaster'
 import { toast } from '@/store/toast'
 
@@ -39,6 +40,7 @@ export function RootShell() {
         Skip to content
       </a>
       <OfflineBanner />
+      <ServiceBanner />
       <ErrorBoundary resetKey={pathname}>
         <Outlet />
       </ErrorBoundary>

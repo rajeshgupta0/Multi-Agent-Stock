@@ -214,13 +214,24 @@ Other tables: `user_preferences`, `refresh_tokens`, `securities`, `price_bars`,
   accepted for now.
 - Route guards: `RequireAuth` (workspace pages) and `GuestOnly` (login/register).
 - Theme: light/dark toggle saved to `localStorage` (`stocksage-theme`), applied before first
-  paint by a small inline script in `index.html`.
+  paint by `/theme-init.js`.
 
 ## User-owned data
 
 `saved_stocks`, `user_preferences`, `research_tasks` and `research_reports` belong to a user. Every service query
 filters by the authenticated `user_id`. Another user's row returns `404`, never `403`. Each
 resource has explicit isolation tests (`tests/integration/test_user_data.py`).
+
+## Interrupted runs
+
+A run that stays queued or running for more than 25 minutes has lost its process, for example in a
+restart. The next request of its owner marks it as failed with a clear message
+(`research_service.expire_stale`), so it cannot block a new run of the same company.
+
+## Deployment
+
+Vercel or nginx serves the web app and forwards `/api` to the API on the same origin. See
+[deployment.md](deployment.md).
 
 ## Market data providers
 

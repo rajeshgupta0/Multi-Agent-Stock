@@ -83,6 +83,12 @@ class ChangePasswordRequest(BaseModel):
     _new_password = field_validator("new_password")(_check_password_strength)
 
 
+class DeleteAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

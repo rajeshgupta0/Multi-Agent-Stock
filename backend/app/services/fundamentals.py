@@ -18,7 +18,6 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError
 from app.core.market_hours import is_stale, next_market_close
 from app.core.markets import Exchange
 from app.models.market_data import CompanyProfileRow, FinancialStatementRow
@@ -45,6 +44,7 @@ from app.schemas.market_data import (
 )
 from app.schemas.securities import SecuritySummary
 from app.services.fetch_log import latest_fetch, log_fetch
+from app.services.provider_errors import provider_failure
 from app.services.statements import CANONICAL_ITEMS, StatementType, normalise_statement
 
 logger = structlog.get_logger(__name__)
@@ -56,10 +56,6 @@ STATEMENT_LABEL: dict[StatementType, str] = {
     "cashflow": "cash flow statement",
 }
 ServedFrom = Literal["cache", "provider", "stale_cache", "none"]
-
-
-def _unavailable(message: str) -> AppError:
-    return AppError(503, "PROVIDER_UNAVAILABLE", message)
 
 
 def _ms(t0: float) -> int:
@@ -172,7 +168,7 @@ async def get_profile(
         )
         await db.commit()
         if row is None:
-            raise _unavailable("Company profile providers are unavailable right now.") from exc
+            raise provider_failure("Company profile providers", exc.message) from exc
         return _profile_response(security, row, "stale_cache", now)
 
     p, prov = result.data, result.provenance
@@ -384,7 +380,7 @@ async def get_financials(
         )
         await db.commit()
         if not rows:
-            raise _unavailable("Financial statement providers are unavailable right now.") from exc
+            raise provider_failure("Financial statement providers", exc.message) from exc
         return _financials_response(
             security,
             statement,

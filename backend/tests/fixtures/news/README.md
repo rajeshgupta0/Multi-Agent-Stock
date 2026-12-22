@@ -19,5 +19,6 @@ All dates sit in late November / early December 2026. The tests pin "now" to
 | `sec_submissions_infy.json` | SEC `submissions/CIK…json` | form filter (8-K/10-Q/10-K/6-K), window filter |
 | `nse_announcements.xml` | RSS 2.0 (exchange-wide) | only this company's announcements kept |
 | `ir_feed.atom` | Atom | investor-relations feed parsing |
+| `labelled_sentiment.json` | own format | 24 invented headlines with hand-assigned sentiment labels, to measure accuracy |
 | `yfinance_news.json` | yfinance `get_news()` | current `content` shape |
 | `tcs_newsapi.json` | NewsAPI | ambiguous ticker "TCS" false positives |

@@ -1,0 +1,1300 @@
+{
+  "info": {
+    "name": "StockSage API",
+    "description": "Research on listed companies (NSE, BSE, NYSE, Nasdaq) by four coordinated agents.\n\nSign in with `POST /api/v1/auth/login`, then send `Authorization: Bearer <access_token>`. Every error has the shape `{\"error\": {\"code\", \"message\", \"details\"}}`. Another user's data always answers 404.\n\nFor research and educational purposes only. Not investment advice.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "email",
+      "value": "user@example.com"
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "exchange",
+      "value": "NSE"
+    },
+    {
+      "key": "symbol",
+      "value": "INFY"
+    },
+    {
+      "key": "task_id",
+      "value": "3f2b8c1e-5d4a-4c57-9b0e-2a7d1f6c8e90"
+    },
+    {
+      "key": "report_id",
+      "value": "3f2b8c1e-5d4a-4c57-9b0e-2a7d1f6c8e90"
+    },
+    {
+      "key": "item_id",
+      "value": "3f2b8c1e-5d4a-4c57-9b0e-2a7d1f6c8e90"
+    }
+  ],
+  "item": [
+    {
+      "name": "health",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health"
+              ]
+            },
+            "description": "Whether the API is up and can reach its database. Needs no sign-in."
+          }
+        },
+        {
+          "name": "Health Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/health/details",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health",
+                "details"
+              ]
+            },
+            "description": "Admins only: state of each data provider, the task queue and the connection pool."
+          }
+        }
+      ]
+    },
+    {
+      "name": "admin",
+      "item": [
+        {
+          "name": "Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/metrics",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "metrics"
+              ]
+            },
+            "description": "Admins only: the evaluation metrics that can be read from the database."
+          }
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Create an account. The password needs at least 10 characters with a letter and a digit.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"full_name\": \"Example User\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Sign in. Returns a 15-minute access token and sets the refresh token as an httpOnly cookie.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('signed in', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('access_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/refresh",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Exchange the refresh cookie for a new access token. The cookie is replaced each time."
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Revoke the refresh token and clear its cookie."
+          }
+        },
+        {
+          "name": "Read Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "The signed-in user."
+          }
+        },
+        {
+          "name": "Delete Me",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Delete the signed-in account with all its research, reports and saved stocks. Needs the password. Cannot be undone.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Update Me",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Change the display name.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"New Name\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/me/change-password",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me",
+                "change-password"
+              ]
+            },
+            "description": "Change the password and sign out every other session.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"choose-a-password-1\",\n  \"new_password\": \"another-password-2\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "securities",
+      "item": [
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/securities/search?q=Infosys",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "securities",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Infosys",
+                  "disabled": false
+                },
+                {
+                  "key": "exchanges",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Find companies by name or ticker, best match first."
+          }
+        },
+        {
+          "name": "Get Security",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/securities/{{exchange}}/{{symbol}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "securities",
+                "{{exchange}}",
+                "{{symbol}}"
+              ]
+            },
+            "description": "One listed company with its currency."
+          }
+        },
+        {
+          "name": "Get Prices",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/securities/{{exchange}}/{{symbol}}/prices?period=1Y&interval=1d",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "securities",
+                "{{exchange}}",
+                "{{symbol}}",
+                "prices"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "1Y",
+                  "disabled": false
+                },
+                {
+                  "key": "interval",
+                  "value": "1d",
+                  "disabled": false
+                },
+                {
+                  "key": "refresh",
+                  "value": "False",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Validated open, high, low, close and volume bars. `retrieved_at` is separate from each trade date, and `served_from` says whether the data came from the store or the provider."
+          }
+        },
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/securities/{{exchange}}/{{symbol}}/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "securities",
+                "{{exchange}}",
+                "{{symbol}}",
+                "profile"
+              ],
+              "query": [
+                {
+                  "key": "refresh",
+                  "value": "False",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Company profile. Fields the provider did not return are listed in `unavailable_fields`."
+          }
+        },
+        {
+          "name": "Get Financials",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/securities/{{exchange}}/{{symbol}}/financials?statement=income&period=1Y",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "securities",
+                "{{exchange}}",
+                "{{symbol}}",
+                "financials"
+              ],
+              "query": [
+                {
+                  "key": "statement",
+                  "value": "income",
+                  "disabled": false
+                },
+                {
+                  "key": "period",
+                  "value": "1Y",
+                  "disabled": false
+                },
+                {
+                  "key": "refresh",
+                  "value": "False",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Income statement, balance sheet or cash flow, annual or quarterly, as reported."
+          }
+        },
+        {
+          "name": "Get News",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/securities/{{exchange}}/{{symbol}}/news",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "securities",
+                "{{exchange}}",
+                "{{symbol}}",
+                "news"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "all",
+                  "disabled": true
+                },
+                {
+                  "key": "refresh",
+                  "value": "False",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Relevant articles and official announcements with source links and publication dates."
+          }
+        }
+      ]
+    },
+    {
+      "name": "research",
+      "item": [
+        {
+          "name": "Start Research",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research"
+              ]
+            },
+            "description": "Start a research run in the background. If the same run is already in progress, that task is returned instead of a new one.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_name\": \"Infosys Limited\",\n  \"ticker\": \"INFY\",\n  \"market\": \"NSE\",\n  \"analysis_period\": \"1Y\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('task_id', pm.response.json().task_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Research",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research?symbol=INFY&q=Infosys&exchange=NSE",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "disabled": true
+                },
+                {
+                  "key": "symbol",
+                  "value": "INFY",
+                  "disabled": false
+                },
+                {
+                  "key": "q",
+                  "value": "Infosys",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "exchange",
+                  "value": "NSE",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "The signed-in user's research history, newest first, with filters and paging."
+          }
+        },
+        {
+          "name": "Get Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}",
+                "status"
+              ]
+            },
+            "description": "Live status of the run: the current step and one row per agent."
+          }
+        },
+        {
+          "name": "Get Task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}"
+              ]
+            },
+            "description": "The task with every validated agent output, the consolidated result and the audit rows."
+          }
+        },
+        {
+          "name": "Delete Research",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}"
+              ]
+            },
+            "description": "Delete the task with its results and reports."
+          }
+        },
+        {
+          "name": "Rerun Task",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}/rerun",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}",
+                "rerun"
+              ]
+            },
+            "description": "Run the same research again as a new task. The old one is kept."
+          }
+        },
+        {
+          "name": "Events Token",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}/events-token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}",
+                "events-token"
+              ]
+            },
+            "description": "A short-lived token for the event stream, because browsers cannot send an Authorization header with EventSource."
+          }
+        },
+        {
+          "name": "Task Events",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}/events",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Server-Sent Events: a `status` event on every change, then `done`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "reports",
+      "item": [
+        {
+          "name": "Get Report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}/report?format=pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}",
+                "report"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "pdf",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Download the stored report as `pdf`, `md` or `json`."
+          }
+        },
+        {
+          "name": "Regenerate Report",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}/report/regenerate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}",
+                "report",
+                "regenerate"
+              ]
+            },
+            "description": "Build a new version of the report from the stored results. The analyses do not run again."
+          }
+        },
+        {
+          "name": "Get Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/research/{{task_id}}/summary",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "research",
+                "{{task_id}}",
+                "summary"
+              ]
+            },
+            "description": "Executive summary, themed findings and conflicts of a finished task."
+          }
+        },
+        {
+          "name": "List Reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reports",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports"
+              ]
+            },
+            "description": "The signed-in user's reports, newest first."
+          }
+        },
+        {
+          "name": "Get Report By Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reports/{{report_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                "{{report_id}}"
+              ]
+            },
+            "description": "One report as structured sections."
+          }
+        }
+      ]
+    },
+    {
+      "name": "workspace",
+      "item": [
+        {
+          "name": "Workspace Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/workspace/summary",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workspace",
+                "summary"
+              ]
+            },
+            "description": "Dashboard data: saved stocks with stored prices, recent research and recent reports."
+          }
+        },
+        {
+          "name": "Compare",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/compare?securities=NSE:INFY,NSE:TCS&period=1Y",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "compare"
+              ],
+              "query": [
+                {
+                  "key": "securities",
+                  "value": "NSE:INFY,NSE:TCS",
+                  "disabled": false
+                },
+                {
+                  "key": "period",
+                  "value": "1Y",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Compare 2 to 4 companies that trade in the same currency."
+          }
+        }
+      ]
+    },
+    {
+      "name": "watchlist",
+      "item": [
+        {
+          "name": "List Watchlist",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/watchlist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "watchlist"
+              ]
+            },
+            "description": "The signed-in user's saved stocks."
+          }
+        },
+        {
+          "name": "Add To Watchlist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/watchlist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "watchlist"
+              ]
+            },
+            "description": "Add a company to the saved stocks, with an optional note.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exchange\": \"NSE\",\n  \"symbol\": \"TCS\",\n  \"note\": \"IT services\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Update Watchlist Note",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/watchlist/{{item_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "watchlist",
+                "{{item_id}}"
+              ]
+            },
+            "description": "Change the note on a saved stock.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Results in January\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Remove From Watchlist",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/watchlist/{{item_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "watchlist",
+                "{{item_id}}"
+              ]
+            },
+            "description": "Remove a saved stock."
+          }
+        }
+      ]
+    },
+    {
+      "name": "preferences",
+      "item": [
+        {
+          "name": "Get Preferences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/preferences",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "preferences"
+              ]
+            },
+            "description": "Preferred markets and analysis period."
+          }
+        },
+        {
+          "name": "Put Preferences",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/preferences",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "preferences"
+              ]
+            },
+            "description": "Save preferred markets and analysis period.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preferred_exchanges\": [\n    \"NSE\",\n    \"BSE\"\n  ],\n  \"analysis_period\": \"1Y\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "agents",
+      "item": [
+        {
+          "name": "Get Agents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agents"
+              ]
+            },
+            "description": "The available agents and their versions."
+          }
+        },
+        {
+          "name": "Run Fundamental",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/fundamental/run",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agents",
+                "fundamental",
+                "run"
+              ]
+            },
+            "description": "Run only the Fundamental agent: revenue, earnings, margins, debt, P/E, P/B, ROE and peers.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exchange\": \"NSE\",\n  \"symbol\": \"INFY\",\n  \"period\": \"1Y\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Run Technical",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/technical/run",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agents",
+                "technical",
+                "run"
+              ]
+            },
+            "description": "Run only the Technical agent: moving averages, RSI, MACD, volatility and trend.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exchange\": \"NSE\",\n  \"symbol\": \"INFY\",\n  \"period\": \"1Y\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Run News",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/news/run",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agents",
+                "news",
+                "run"
+              ]
+            },
+            "description": "Run only the News and Sentiment agent: articles, sentiment, events, conflicting reports.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exchange\": \"NSE\",\n  \"symbol\": \"INFY\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Run Risk",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/risk/run",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agents",
+                "risk",
+                "run"
+              ]
+            },
+            "description": "Run only the Risk agent. Without the other agents' results it reports those gaps.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exchange\": \"NSE\",\n  \"symbol\": \"INFY\",\n  \"period\": \"1Y\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "research (Module 7 aliases)",
+      "item": [
+        {
+          "name": "Start Research",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/research",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "research"
+              ]
+            },
+            "description": "Same as `POST /api/v1/research` (path used in the Module 7 document).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_name\": \"Infosys Limited\",\n  \"ticker\": \"INFY\",\n  \"market\": \"NSE\",\n  \"analysis_period\": \"1Y\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/research/{{task_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "{{task_id}}",
+                "status"
+              ]
+            },
+            "description": "Same as `GET /api/v1/research/{task_id}/status` (path used in the Module 7 document)."
+          }
+        }
+      ]
+    }
+  ]
+}

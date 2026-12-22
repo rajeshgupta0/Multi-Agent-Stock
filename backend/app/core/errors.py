@@ -14,6 +14,8 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = structlog.get_logger(__name__)
@@ -105,6 +107,17 @@ async def _validation_exception_handler(request: Request, exc: Exception) -> JSO
     )
 
 
+async def _database_unavailable_handler(_: Request, exc: Exception) -> JSONResponse:
+    # The driver's message can contain the host and user name, so only the type is logged.
+    logger.error("database_unavailable", exc_type=type(exc).__name__)
+    return error_response(
+        503,
+        "DATABASE_UNAVAILABLE",
+        "The service cannot reach its database right now. Please try again in a minute.",
+        headers={"Retry-After": "30"},
+    )
+
+
 async def _unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:
     logger.exception("unhandled_exception", exc_type=type(exc).__name__)
     return error_response(500, "INTERNAL_ERROR", "An unexpected error occurred")
@@ -114,4 +127,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)
+    # asyncpg raises the plain socket error when nothing listens; SQLAlchemy wraps the rest.
+    # Provider calls never raise these: they are turned into ProviderError.
+    for db_error in (OperationalError, InterfaceError, PoolTimeoutError, ConnectionError):
+        app.add_exception_handler(db_error, _database_unavailable_handler)
     app.add_exception_handler(Exception, _unhandled_exception_handler)

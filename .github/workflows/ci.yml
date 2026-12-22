@@ -123,3 +123,54 @@ jobs:
         with:
           name: playwright-report
           path: frontend/playwright-report/
+
+  images:
+    # Pull requests build them too, so a broken Dockerfile is found before the merge.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the production compose file
+        run: docker compose -f docker-compose.prod.yml config --quiet
+        env:
+          POSTGRES_PASSWORD: ci-only-database-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef-0123456789
+          FRONTEND_ORIGIN: http://localhost:8080
+      - name: Build and start the whole site
+        run: touch .env.prod && docker compose -f docker-compose.prod.yml up -d --build --wait --wait-timeout 240
+        env:
+          POSTGRES_PASSWORD: ci-only-database-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef-0123456789
+          FRONTEND_ORIGIN: http://localhost:8080
+      - name: The site answers through nginx
+        run: |
+          curl -fsS http://localhost:8080/api/v1/health | grep '"db":"ok"'
+          curl -fsS http://localhost:8080/research/any-page | grep '<div id="root">'
+          curl -fsSI http://localhost:8080/ | grep -i content-security-policy
+          docker compose -f docker-compose.prod.yml exec -T api id -u | grep 10001
+        env:
+          POSTGRES_PASSWORD: ci-only-database-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef-0123456789
+          FRONTEND_ORIGIN: http://localhost:8080
+      - name: Logs
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --tail 80
+        env:
+          POSTGRES_PASSWORD: ci-only-database-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef-0123456789
+          FRONTEND_ORIGIN: http://localhost:8080
+
+  deploy:
+    # Runs only on main and only for the hooks that exist (repository secrets).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend, e2e, images]
+    runs-on: ubuntu-latest
+    env:
+      BACKEND_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      FRONTEND_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Backend
+        if: env.BACKEND_HOOK != ''
+        run: curl -fsS -X POST "$BACKEND_HOOK" -o /dev/null
+      - name: Frontend
+        if: env.FRONTEND_HOOK != ''
+        run: curl -fsS -X POST "$FRONTEND_HOOK" -o /dev/null

@@ -13,6 +13,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
+    DeleteAccountRequest,
     LoginRequest,
     RegisterRequest,
     TokenResponse,
@@ -29,6 +30,14 @@ REFRESH_COOKIE_NAME = "refresh_token"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 
 
+def _check_origin(request: Request, settings: Settings) -> None:
+    """The cookie endpoints accept browser requests only from the web app's own origin, so that
+    another site cannot trigger them when the cookie is SameSite=None."""
+    origin = request.headers.get("origin")
+    if origin is not None and origin not in settings.cors_origins:
+        raise AppError(403, "ORIGIN_NOT_ALLOWED", "This origin may not use the session cookie")
+
+
 def _client(request: Request) -> ClientInfo:
     return ClientInfo(user_agent=request.headers.get("user-agent"), ip=client_ip(request))
 
@@ -41,7 +50,7 @@ def _set_refresh_cookie(response: Response, token: str, settings: Settings) -> N
         path=REFRESH_COOKIE_PATH,
         httponly=True,
         secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        samesite=settings.COOKIE_SAMESITE,
     )
 
 
@@ -51,7 +60,7 @@ def _clear_refresh_cookie(response: Response, settings: Settings) -> None:
         path=REFRESH_COOKIE_PATH,
         httponly=True,
         secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        samesite=settings.COOKIE_SAMESITE,
     )
 
 
@@ -104,6 +113,7 @@ async def refresh(
     settings: Settings = Depends(get_settings),
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> TokenResponse:
+    _check_origin(request, settings)
     # Per IP only: the caller is identified by the cookie, which may be stolen or forged.
     ip = client_ip(request)
     result = await limiter.hit(f"refresh:ip:{ip}", settings.AUTH_RATE_LIMIT_PER_IP_PER_MINUTE, 60)
@@ -130,6 +140,7 @@ async def logout(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Response:
+    _check_origin(request, settings)
     await auth_service.logout(db, raw_token=request.cookies.get(REFRESH_COOKIE_NAME))
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     _clear_refresh_cookie(response, settings)
@@ -149,6 +160,22 @@ async def update_me(
 ) -> UserResponse:
     updated = await auth_service.update_profile(db, user, full_name=body.full_name)
     return UserResponse(user=UserOut.model_validate(updated))
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(
+    body: DeleteAccountRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> Response:
+    await enforce_auth_rate_limit(request, "delete-account", user.email, settings, limiter)
+    await auth_service.delete_account(db, user, password=body.password)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_refresh_cookie(response, settings)
+    return response
 
 
 @router.post("/me/change-password", status_code=status.HTTP_204_NO_CONTENT)

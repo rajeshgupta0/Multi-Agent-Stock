@@ -219,6 +219,11 @@ async def run_research(task_id: uuid.UUID, deps: ResearchDeps) -> str:
         skip_pending(rec.progress, datetime.now(UTC), "the run stopped")
         columns = {"status": "failed", "error": f"internal error: {type(exc).__name__}"}
     rec.progress["stage"], rec.progress["step"] = columns["status"], None
+    if llm:
+        rec.progress["llm_usage"] = {
+            "input_tokens": llm.usage.input_tokens,
+            "output_tokens": llm.usage.output_tokens,
+        }
     await rec.save(
         **columns,
         completed_at=deps.now(),

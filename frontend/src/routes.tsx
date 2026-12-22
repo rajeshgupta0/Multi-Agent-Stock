@@ -30,6 +30,7 @@ const ResearchTaskPage = named(
 )
 const ReportsPage = named(() => import('@/pages/ReportsPage'), 'ReportsPage')
 const ReportPage = named(() => import('@/features/reports/ReportPage'), 'ReportPage')
+const AdminMetricsPage = named(() => import('@/pages/AdminMetricsPage'), 'AdminMetricsPage')
 const GlossaryPage = named(() => import('@/features/learn/GlossaryPage'), 'GlossaryPage')
 const AboutPage = named(() => import('@/features/learn/AboutPage'), 'AboutPage')
 const SettingsLayout = named(() => import('@/features/settings/SettingsLayout'), 'SettingsLayout')
@@ -77,6 +78,7 @@ export const routes: RouteObject[] = [
           { path: 'compare', element: <ComparePage /> },
           { path: 'research', element: <ResearchHistoryPage /> },
           { path: 'research/:taskId', element: <ResearchTaskPage /> },
+          { path: 'admin/metrics', element: <AdminMetricsPage /> },
           { path: 'reports', element: <ReportsPage /> },
           { path: 'reports/:reportId', element: <ReportPage /> },
           {
