@@ -23,7 +23,7 @@ from app.agents.common.runtime import RunnerDeps
 from app.agents.common.schemas import AgentRequest, UpstreamOutputs
 from app.core.markets import Exchange
 from app.models.user import User
-from app.models.user_data import AgentRun, ResearchTask
+from app.models.user_data import AgentResult, ResearchTask
 from app.providers.base import ProviderNoDataError
 from app.providers.registry import ProviderRegistry
 from app.services import research_service, search_service
@@ -137,7 +137,7 @@ async def recorded(deps: ResearchDeps) -> dict[str, Any]:
     return _recorded
 
 
-Run = Callable[..., Awaitable[tuple[ResearchTask, ConsolidatedResearch, list[AgentRun]]]]
+Run = Callable[..., Awaitable[tuple[ResearchTask, ConsolidatedResearch, list[AgentResult]]]]
 
 
 @pytest.fixture
@@ -161,7 +161,7 @@ async def run(deps: ResearchDeps, recorded: dict[str, Any], db_session: AsyncSes
     return go
 
 
-def attempts(runs: list[AgentRun], agent: str) -> list[str]:
+def attempts(runs: list[AgentResult], agent: str) -> list[str]:
     name = "news_sentiment" if agent == "news" else agent
     return [r.status for r in runs if r.agent_name == name]
 

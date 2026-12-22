@@ -30,9 +30,10 @@ class WatchlistCard(BaseModel):
 
 
 class RecentReport(BaseModel):
+    report_id: uuid.UUID
     task_id: uuid.UUID
-    format: str
-    created_at: datetime
+    status: str
+    generated_at: datetime
     security: SecuritySummary
 
 

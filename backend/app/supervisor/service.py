@@ -1,4 +1,4 @@
-"""Runs one research task: data stage -> LangGraph workflow -> stored result.
+"""Runs one research task: data stage -> LangGraph workflow -> stored result and report.
 
 The graph is consumed with `astream(stream_mode=["updates", "custom"])`. After every node
 update the task's `progress` is saved, and the SSE endpoint sends each saved change. The custom
@@ -28,13 +28,12 @@ from app.agents.registry import get_agent_class
 from app.core.config import get_settings
 from app.llm.client import LLMClient
 from app.models.security import Security
-from app.models.user_data import AgentRun, ResearchTask
+from app.models.user_data import AgentResult, ResearchTask
 from app.providers.news.registry import NewsSources
 from app.providers.registry import ProviderRegistry
 
-from .consolidate import ConsolidatedResearch
+from .consolidate import ConsolidatedResearch, analysis_error
 from .data_stage import NO_DATA, collect_data
-from .nodes import LABEL
 from .progress import AGENT_STAGE, TERMINAL, initial_progress, set_stage, skip_pending
 from .registry import AgentRegistry, default_registry
 from .state import SupervisorSettings
@@ -71,8 +70,9 @@ class _Recorder:
         self.deps, self.task = deps, task
         self.progress = initial_progress(task.requested)
         self.final: dict[str, Any] | None = None
+        self.report: dict[str, Any] | None = None
 
-    async def save(self, *runs: AgentRun, **columns: Any) -> None:
+    async def save(self, *runs: AgentResult, **columns: Any) -> None:
         self.progress["seq"] += 1
         self.progress["updated_at"] = datetime.now(UTC).isoformat()
         async with self.deps.session_factory() as db:
@@ -98,6 +98,8 @@ class _Recorder:
             self.progress["step"] = e["step"]
             if e["step"] == "identify_conflicts":
                 set_stage(self.progress, "synthesis", "running", now)
+            elif e["step"] == "generate_report":
+                set_stage(self.progress, "report", "running", now)
             await self.save()
         elif kind == "agent_running":
             # A second or third attempt stays 'retrying' until it ends.
@@ -116,10 +118,10 @@ class _Recorder:
         elif kind == "attempt_finished":
             await self.save(self._agent_run(e))
 
-    def _agent_run(self, e: dict[str, Any]) -> AgentRun:
+    def _agent_run(self, e: dict[str, Any]) -> AgentResult:
         name = AGENT_STAGE[e["agent"]]
         output = e["output"]
-        return AgentRun(
+        return AgentResult(
             task_id=self.task.task_id,
             agent_name=name,
             agent_version=output["agent_version"] if output else get_agent_class(name).version,
@@ -157,6 +159,13 @@ class _Recorder:
             self.final = changed["final_data"]
             if node == "prepare_consolidated_output":
                 set_stage(p, "synthesis", "completed", now)
+                # Stored before the report is written, so a failed report cannot lose them.
+                await self.save(**_results(ConsolidatedResearch.model_validate(self.final)))
+                return
+        if result := changed.get("report_result"):
+            self.report = result
+            status = {"generated": "completed"}.get(result["status"], result["status"])
+            set_stage(p, "report", status, now, result["error"])
         await self.save()
 
 
@@ -276,31 +285,34 @@ async def _execute(
     if rec.final is None:
         raise RuntimeError("the workflow ended without a consolidated result")
     skip_pending(rec.progress, datetime.now(UTC), "not run")
-    return _columns(ConsolidatedResearch.model_validate(rec.final))
+    return _outcome(ConsolidatedResearch.model_validate(rec.final), rec.report)
 
 
-def _columns(doc: ConsolidatedResearch) -> dict[str, Any]:
+def _results(doc: ConsolidatedResearch) -> dict[str, Any]:
     # Rows used by the agents themselves, known only now.
     if doc.news is not None:
         doc.data_snapshot["news_article_ids"] = [str(a.id) for a in doc.news.articles]
     if doc.risk is not None and doc.risk.benchmark:
         doc.data_snapshot["benchmark"] = doc.risk.benchmark
-    lost = [u for u in doc.unavailable_sections if doc.agent_status.get(u.agent) != "skipped"]
-    reasons = "; ".join(f"{LABEL[u.agent]} ({u.reason})" for u in lost)
-    error = None
-    if doc.overall_status == "failed":
-        error = f"No agent produced results: {reasons}" if doc.agent_errors else doc.reason
-    elif lost:
-        error = f"Agents not available: {reasons}"
     return {
-        "status": doc.overall_status,
-        "error": error,
         "agent_outputs": {
             AGENT_STAGE[a]: o.model_dump(mode="json") for a, o in doc.outputs().items()
         },
         "supervisor_output": doc.model_dump(mode="json"),
         "data_snapshot_ids": doc.data_snapshot,
     }
+
+
+def _outcome(doc: ConsolidatedResearch, report: dict[str, Any] | None) -> dict[str, Any]:
+    """The final columns. 'completed' means the analyses AND the report are finished."""
+    error = analysis_error(doc)
+    status: str = doc.overall_status
+    if status != "failed" and (report is None or report["status"] == "failed"):
+        status = "partial"
+        why = (report or {}).get("error") or "it was not generated"
+        note = f"The report could not be generated: {why}. The analysis results are kept"
+        error = f"{error}. {note}" if error else note
+    return {"status": status, "error": error, **_results(doc)}
 
 
 __all__ = ["TERMINAL", "ResearchDeps", "initial_progress", "run_research"]

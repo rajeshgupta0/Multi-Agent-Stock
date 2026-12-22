@@ -156,6 +156,18 @@ def _coverage(sup: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+class ReportRef(BaseModel):
+    """The newest report version of a task."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    report_id: uuid.UUID
+    version: int
+    status: Literal["generated", "partial", "failed"]
+    generated_at: datetime
+    error: str | None
+
+
 class ResearchTaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -172,6 +184,7 @@ class ResearchTaskOut(BaseModel):
     llm_tokens_used: int = 0
     progress: dict[str, Any] = Field(default_factory=dict)
     coverage: CoverageSummary | None = None
+    report: ReportRef | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -196,7 +209,7 @@ class ResearchTaskOut(BaseModel):
         values = {
             name: getattr(data, name)
             for name in cls.model_fields
-            if name != "coverage" and hasattr(data, name)
+            if name not in ("coverage", "report") and hasattr(data, name)
         }
         return {**values, "coverage": summary}
 

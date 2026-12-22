@@ -335,7 +335,25 @@ class SupervisorNodes:
             "finished_at": _now(),
         }
 
+    async def generate_report(self, state: ResearchState) -> Update:
+        """Module 8 writes the report. A failure is recorded and never touches the results."""
+        emit("step", step="generate_report")
+        try:
+            data = {**state["final_data"], "user_id": state["user_id"]}
+            result = await self.registry.report(data)
+        except Exception as exc:
+            logger.exception("report_step_failed")
+            shown = str(exc) if type(exc).__name__ == "ReportFailedError" else type(exc).__name__
+            return {
+                "report_result": {"status": "failed", "error": sanitize(shown), "report_id": None}
+            }
+        return {"report_result": result}
+
     # -------------------------------------------------------------- routers
+
+    def route_after_consolidation(self, state: ResearchState) -> str:
+        ok = state["final_data"]["overall_status"] in ("completed", "partial")
+        return "generate_report" if ok else "__end__"
 
     def route_after_request(self, state: ResearchState) -> list[str]:
         """Fan out, or stop when the company was not resolved.

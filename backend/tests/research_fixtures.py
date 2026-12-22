@@ -21,6 +21,7 @@ from app.agents.common.schemas import (
     DataGap,
     Finding,
     MetricValue,
+    Provenance,
     SecurityRef,
     UpstreamOutputs,
 )
@@ -94,6 +95,9 @@ def _base(req: AgentRequest, name: str) -> dict[str, Any]:
         "agent_version": "test",
         "security": SecurityRef(symbol=req.ticker, exchange=req.market, currency="INR"),  # type: ignore[arg-type]
         "analysis_period": req.analysis_period,
+        "provenance": [
+            Provenance(source="fixture", source_url="https://fixture.test/INFY", retrieved_at=NOW)
+        ],
     }
 
 

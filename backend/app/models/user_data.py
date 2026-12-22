@@ -13,6 +13,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    Numeric,
     Text,
     UniqueConstraint,
     func,
@@ -34,10 +35,10 @@ from app.db.base import Base
 from app.models.security import Security
 
 
-class WatchlistItem(Base):
-    __tablename__ = "watchlist_items"
+class SavedStock(Base):
+    __tablename__ = "saved_stocks"
     __table_args__ = (
-        UniqueConstraint("user_id", "security_id", name="uq_watchlist_items_user_security"),
+        UniqueConstraint("user_id", "security_id", name="uq_saved_stocks_user_security"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -175,10 +176,10 @@ class ResearchTask(Base):
 AGENT_RUN_STATUSES: tuple[str, ...] = ("completed", "partial", "failed", "timeout", "skipped")
 
 
-class AgentRun(Base):
+class AgentResult(Base):
     """Audit row per agent execution inside a research task."""
 
-    __tablename__ = "agent_runs"
+    __tablename__ = "agent_results"
     __table_args__ = (
         CheckConstraint(f"status IN ({sql_in_list(AGENT_RUN_STATUSES)})", name="status"),
     )
@@ -202,21 +203,33 @@ class AgentRun(Base):
     output: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
-REPORT_FORMATS: tuple[str, ...] = ("html", "pdf", "md", "json")
+REPORT_STATUSES: tuple[str, ...] = ("generated", "partial", "failed")
+SOURCE_TYPES: tuple[str, ...] = (
+    "market_data",
+    "company_profile",
+    "financial_statement",
+    "news",
+    "official_announcement",
+    "regulatory_filing",
+    "benchmark",
+)
 
 
-class ReportRow(Base):
-    """A generated report, cached per task and format (bytes stored in the row)."""
+class ResearchReport(Base):
+    """One generated version of a task's report, with its Markdown and PDF."""
 
-    __tablename__ = "reports"
+    __tablename__ = "research_reports"
     __table_args__ = (
-        CheckConstraint(f"format IN ({sql_in_list(REPORT_FORMATS)})", name="format"),
-        CheckConstraint("content IS NOT NULL OR file_path IS NOT NULL", name="has_body"),
-        UniqueConstraint("task_id", "format", name="uq_reports_task_format"),
-        Index("ix_reports_user_id_created_at", "user_id", text("created_at DESC")),
+        CheckConstraint(f"status IN ({sql_in_list(REPORT_STATUSES)})", name="status"),
+        CheckConstraint(
+            "status = 'failed' OR (report_json IS NOT NULL AND markdown IS NOT NULL)",
+            name="has_body",
+        ),
+        UniqueConstraint("task_id", "version", name="uq_research_reports_task_version"),
+        Index("ix_research_reports_user_id_generated_at", "user_id", text("generated_at DESC")),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
+    report_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     task_id: Mapped[uuid.UUID] = mapped_column(
@@ -225,13 +238,52 @@ class ReportRow(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
     )
-    format: Mapped[str] = mapped_column(Text, nullable=False)
-    content_type: Mapped[str] = mapped_column(Text, nullable=False)
-    content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
-    size: Mapped[int] = mapped_column(Integer, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    report_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    generated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    generator_version: Mapped[str] = mapped_column(Text, nullable=False)
+    llm_tokens_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    citation_coverage: Mapped[float | None] = mapped_column(
+        Numeric(6, 4, asdecimal=False), nullable=True
+    )
+    completeness: Mapped[float | None] = mapped_column(
+        Numeric(6, 4, asdecimal=False), nullable=True
     )
 
     task: Mapped[ResearchTask] = relationship(lazy="raise")
+
+
+class SourceDocument(Base):
+    """A source used by a task's report, once per URL and retrieval time."""
+
+    __tablename__ = "source_documents"
+    __table_args__ = (
+        CheckConstraint(f"source_type IN ({sql_in_list(SOURCE_TYPES)})", name="source_type"),
+    )
+
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("research_tasks.task_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    source_name: Mapped[str] = mapped_column(Text, nullable=False)
+    url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_in_sections: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
+    )
+    url_check_status: Mapped[str | None] = mapped_column(Text, nullable=True)
+    url_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

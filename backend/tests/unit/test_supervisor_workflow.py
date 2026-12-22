@@ -61,6 +61,8 @@ class Fakes:
         self.requests: list[AgentRequest] = []
         self.sleeps: list[float] = []
         self.active = self.max_active = 0
+        self.report_error: Exception | None = None
+        self.reported: list[dict[str, Any]] = []
 
     async def _run(self, agent: str, req: AgentRequest) -> Any:
         self.requests.append(req)
@@ -75,6 +77,13 @@ class Fakes:
             return await out if asyncio.iscoroutine(out) else out
         finally:
             self.active -= 1
+
+    async def _report(self, final_data: dict[str, Any]) -> dict[str, Any]:
+        assert self.active == 0 and self.calls["risk"] >= 1  # every analysis is finished
+        self.reported.append(final_data)
+        if self.report_error:
+            raise self.report_error
+        return {"status": "generated", "error": None, "report_id": "r-1"}
 
     def registry(self, **settings: Any) -> AgentRegistry:
         async def risk(req: AgentRequest, upstream: UpstreamOutputs) -> Any:
@@ -96,6 +105,7 @@ class Fakes:
             news=lambda r: self._run("news", r),
             risk=risk,
             resolve=resolve,
+            report=self._report,
             settings=SupervisorSettings(**{"agent_timeout_seconds": 5.0, **settings}),
             sleep=sleep,
         )
@@ -142,6 +152,27 @@ async def test_all_agents_valid_is_completed() -> None:
     assert fakes.requests[0].user_id == "u-1"
     # hand-off only: no report text (rule 14)
     assert not {"executive_summary", "summary_text", "report"} & set(state["final_data"])
+
+
+async def test_report_is_generated_after_consolidation() -> None:
+    fakes = Fakes()
+    state, doc = await run(fakes)
+    [handed_over] = fakes.reported
+    assert handed_over["overall_status"] == "completed" and handed_over["user_id"] == "u-1"
+    assert ConsolidatedResearch.model_validate(handed_over) == doc
+    assert state["report_result"]["status"] == "generated"
+
+
+async def test_report_failure_keeps_the_analysis_results() -> None:
+    fakes = Fakes()
+    fakes.report_error = RuntimeError("boom api_key=sk-secret")
+    state, doc = await run(fakes)
+    assert state["report_result"] == {
+        "status": "failed",
+        "error": "RuntimeError",
+        "report_id": None,
+    }
+    assert doc.overall_status == "completed" and len(doc.outputs()) == 4
 
 
 # ------------------------------------------------------------------ retries

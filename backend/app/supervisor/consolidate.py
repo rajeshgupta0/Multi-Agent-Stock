@@ -98,6 +98,15 @@ class ConsolidatedResearch(BaseModel):
         )
 
 
+def analysis_error(doc: ConsolidatedResearch) -> str | None:
+    """What to tell the user about agents that gave no result; None when all did."""
+    lost = [u for u in doc.unavailable_sections if doc.agent_status.get(u.agent) != "skipped"]
+    reasons = "; ".join(f"{u.agent.capitalize()} ({u.reason})" for u in lost)
+    if doc.overall_status == "failed":
+        return f"No agent produced results: {reasons}" if doc.agent_errors else doc.reason
+    return f"Agents not available: {reasons}" if lost else None
+
+
 def overall_status(status: Mapping[Any, str]) -> OverallStatus:
     """completed: every requested agent valid; partial: some valid; failed: none valid.
     Agents the user did not request ('skipped') do not count either way."""

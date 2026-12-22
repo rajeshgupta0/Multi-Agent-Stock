@@ -29,7 +29,7 @@ from .state import ResearchState, SupervisorSettings
 logger = structlog.get_logger("app.supervisor")
 
 # Safety net only: the retry limits bound the loops. The longest legal run is
-# 7 + 3 * SUPERVISOR_MAX_RETRIES steps (22 at the maximum setting of 5).
+# 8 + 3 * SUPERVISOR_MAX_RETRIES steps (23 at the maximum setting of 5).
 RECURSION_LIMIT = 25
 ANALYSIS_NODES = ["fundamental_analysis", "technical_analysis", "news_analysis"]
 
@@ -48,6 +48,7 @@ def build_workflow(
         "risk_analysis",
         "identify_conflicts",
         "prepare_consolidated_output",
+        "generate_report",
     ):
         b.add_node(name, getattr(n, name))
     b.add_edge(START, "understand_request")
@@ -64,7 +65,10 @@ def build_workflow(
         "risk_analysis", n.route_after_risk, ["risk_analysis", "identify_conflicts"]
     )
     b.add_edge("identify_conflicts", "prepare_consolidated_output")
-    b.add_edge("prepare_consolidated_output", END)
+    b.add_conditional_edges(
+        "prepare_consolidated_output", n.route_after_consolidation, ["generate_report", END]
+    )
+    b.add_edge("generate_report", END)
     return b.compile(checkpointer=checkpointer)
 
 
@@ -107,7 +111,7 @@ def mermaid() -> str:
     async def unused(*_: Any) -> Any:
         raise RuntimeError("diagram only")
 
-    registry = AgentRegistry(unused, unused, unused, unused, unused, SupervisorSettings())
+    registry = AgentRegistry(unused, unused, unused, unused, unused, unused, SupervisorSettings())
     return build_workflow(registry).get_graph().draw_mermaid()
 
 

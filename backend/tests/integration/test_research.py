@@ -16,7 +16,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user_data import AgentRun, ResearchTask
+from app.models.user_data import AgentResult, ResearchTask
 from app.supervisor.progress import initial_progress, set_stage, skip_pending
 from app.supervisor.service import ResearchDeps
 from app.supervisor.state import SupervisorSettings
@@ -52,8 +52,8 @@ async def test_full_run_completes_with_synthesis_and_audit(
     stages = task["progress"]["stages"]
     assert [
         stages[s]["status"]
-        for s in ("data", "fundamental", "technical", "news_sentiment", "synthesis")
-    ] == ["completed"] * 5
+        for s in ("data", "fundamental", "technical", "news_sentiment", "synthesis", "report")
+    ] == ["completed"] * 6
     assert stages["risk"]["status"] in ("completed", "partial")  # agent-level gaps are fine
     assert all(stages[s]["duration_ms"] is not None for s in stages)
     assert set(task["agent_outputs"]) == {"fundamental", "technical", "news_sentiment", "risk"}
@@ -75,7 +75,7 @@ async def test_full_run_completes_with_synthesis_and_audit(
     runs = (
         (
             await db_session.execute(
-                select(AgentRun).where(AgentRun.task_id == uuid.UUID(accepted["task_id"]))
+                select(AgentResult).where(AgentResult.task_id == uuid.UUID(accepted["task_id"]))
             )
         )
         .scalars()
@@ -197,7 +197,8 @@ async def test_no_prices_and_no_statements_fails_at_the_data_stage(
     stages = task["progress"]["stages"]
     assert stages["data"]["status"] == "failed"
     assert all(
-        stages[s]["status"] == "skipped" for s in ("fundamental", "technical", "risk", "synthesis")
+        stages[s]["status"] == "skipped"
+        for s in ("fundamental", "technical", "risk", "synthesis", "report")
     )
 
 
@@ -295,6 +296,7 @@ async def test_module7_body_returns_202_and_the_status_shape(
         "current_step",
         "agents",
         "warnings",
+        "report",
         "error",
         "updated_at",
     }

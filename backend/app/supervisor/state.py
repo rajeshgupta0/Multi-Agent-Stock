@@ -64,6 +64,8 @@ class ResearchState(TypedDict, total=False):
     Results of the Supervisor's own steps
     - conflicts: cross-agent conflicts found by comparing the structured outputs (not resolved).
     - final_data: the consolidated result handed to Module 8 (no report text here).
+    - report_result: outcome of Module 8's report generation: {status, error, report_id}. The
+      report itself is stored by Module 8, never in this state.
     - started_at / finished_at: ISO-8601 UTC timestamps of the run.
     """
 
@@ -88,6 +90,7 @@ class ResearchState(TypedDict, total=False):
     warnings: Annotated[list[str], operator.add]
     conflicts: list[dict[str, Any]]
     final_data: dict[str, Any]
+    report_result: dict[str, Any]
     started_at: str
     finished_at: str | None
 

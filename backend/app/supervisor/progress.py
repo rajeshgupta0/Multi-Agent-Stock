@@ -16,6 +16,7 @@ STAGES: tuple[str, ...] = (
     "news_sentiment",
     "risk",
     "synthesis",
+    "report",
 )
 TERMINAL = frozenset({"completed", "partial", "failed"})
 # Supervisor / requested_agents name -> agent_name used in stored outputs and stages
@@ -106,6 +107,13 @@ def agent_statuses(progress: dict[str, Any], requested: list[str]) -> dict[str, 
     return out
 
 
+def _report_view(progress: dict[str, Any], status: str) -> dict[str, Any]:
+    stage = (progress.get("stages") or {}).get("report")
+    if stage is None:  # stored before Module 8: the report is made on first use
+        return {"status": "pending" if status != "failed" else "skipped", "detail": None}
+    return {"status": stage["status"], "detail": stage["detail"]}
+
+
 def status_view(
     task_id: Any,
     status: str,
@@ -147,6 +155,7 @@ def status_view(
         "current_step": step,
         "agents": agents,
         "warnings": progress.get("warnings") or [],
+        "report": _report_view(progress, status),
         "error": error,
         "updated_at": progress.get("updated_at"),
     }

@@ -16,10 +16,10 @@ from app.core.market_hours import is_stale
 from app.core.markets import Exchange
 from app.models.market_data import PriceBar
 from app.models.security import Security
-from app.models.user_data import ReportRow, ResearchTask, WatchlistItem
+from app.models.user_data import ResearchTask, SavedStock
 from app.providers.registry import ProviderRegistry
+from app.reports.service import list_reports, with_reports
 from app.schemas.securities import SecuritySummary
-from app.schemas.user_data import ResearchTaskOut
 from app.schemas.workspace import (
     CompareMetric,
     CompareResponse,
@@ -54,7 +54,7 @@ COMPARE_METRICS: tuple[tuple[str, str], ...] = (
 # ------------------------------------------------------------------ dashboard
 
 
-async def _card(db: AsyncSession, item: WatchlistItem, now: datetime) -> WatchlistCard:
+async def _card(db: AsyncSession, item: SavedStock, now: datetime) -> WatchlistCard:
     sec = item.security
     rows = (
         (
@@ -109,10 +109,10 @@ async def summary(
     items = (
         (
             await db.execute(
-                select(WatchlistItem)
-                .where(WatchlistItem.user_id == user_id)
-                .options(selectinload(WatchlistItem.security))
-                .order_by(WatchlistItem.added_at.desc())
+                select(SavedStock)
+                .where(SavedStock.user_id == user_id)
+                .options(selectinload(SavedStock.security))
+                .order_by(SavedStock.added_at.desc())
             )
         )
         .scalars()
@@ -133,19 +133,7 @@ async def summary(
         .scalars()
         .all()
     )
-    reports = (
-        (
-            await db.execute(
-                select(ReportRow)
-                .where(ReportRow.user_id == user_id)
-                .options(selectinload(ReportRow.task).selectinload(ResearchTask.security))
-                .order_by(ReportRow.created_at.desc())
-                .limit(RECENT)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    reports = await list_reports(db, user_id, RECENT)
 
     retrieved = [c.retrieved_at for c in cards if c.retrieved_at is not None]
     freshness = Freshness(
@@ -158,12 +146,13 @@ async def summary(
     return WorkspaceSummary(
         generated_at=now,
         watchlist=cards,
-        recent_research=[ResearchTaskOut.model_validate(t) for t in tasks],
+        recent_research=await with_reports(db, user_id, tasks),
         recent_reports=[
             RecentReport(
+                report_id=r.report_id,
                 task_id=r.task_id,
-                format=r.format,
-                created_at=r.created_at,
+                status=r.status,
+                generated_at=r.generated_at,
                 security=SecuritySummary.model_validate(r.task.security),
             )
             for r in reports

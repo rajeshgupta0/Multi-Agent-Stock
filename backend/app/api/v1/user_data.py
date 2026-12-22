@@ -10,15 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_current_user
 from app.core.errors import AppError
+from app.core.markets import Exchange
 from app.db.session import get_db
 from app.models.security import Security
 from app.models.user import User
 from app.providers.registry import ProviderRegistry, get_provider_registry
+from app.reports.service import with_reports
 from app.schemas.user_data import (
     PreferencesIn,
     PreferencesOut,
     ResearchPage,
-    ResearchTaskOut,
+    ResearchStatus,
     WatchlistAddRequest,
     WatchlistItemOut,
     WatchlistNoteUpdate,
@@ -114,14 +116,24 @@ async def list_research(
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
     symbol: str | None = Query(default=None, max_length=20, pattern=r"^[A-Za-z0-9.&-]{1,20}$"),
+    q: str | None = Query(default=None, max_length=100, description="Company name or ticker"),
+    status: ResearchStatus | None = Query(default=None),
+    exchange: Exchange | None = Query(default=None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ResearchPage:
     items, total = await user_data_service.list_research(
-        db, user.user_id, page=page, size=size, symbol=symbol
+        db,
+        user.user_id,
+        page=page,
+        size=size,
+        symbol=symbol,
+        q=q,
+        status=status,
+        exchange=exchange.value if exchange else None,
     )
     return ResearchPage(
-        items=[ResearchTaskOut.model_validate(t) for t in items],
+        items=await with_reports(db, user.user_id, items),
         page=page,
         size=size,
         total=total,

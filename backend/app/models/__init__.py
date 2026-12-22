@@ -9,20 +9,26 @@ from app.models.market_data import (
 )
 from app.models.security import Security
 from app.models.user import RefreshToken, User
-from app.models.user_data import AgentRun, ReportRow, ResearchTask, UserPreferences, WatchlistItem
+from app.models.user_data import (
+    AgentResult,
+    ResearchReport,
+    ResearchTask,
+    SavedStock,
+    UserPreferences,
+)
 
 __all__ = [
-    "AgentRun",
+    "AgentResult",
     "CompanyProfileRow",
     "DataFetchLog",
     "FinancialStatementRow",
     "NewsArticle",
     "PriceBar",
     "RefreshToken",
-    "ReportRow",
+    "ResearchReport",
     "ResearchTask",
+    "SavedStock",
     "Security",
     "User",
     "UserPreferences",
-    "WatchlistItem",
 ]

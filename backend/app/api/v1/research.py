@@ -27,6 +27,7 @@ from app.core.security import (
 from app.db.session import get_db
 from app.models.user import User
 from app.models.user_data import ResearchTask
+from app.reports.service import latest_reports
 from app.schemas.research import (
     AgentRunOut,
     EventsToken,
@@ -35,6 +36,7 @@ from app.schemas.research import (
     ResearchTaskDetail,
     TaskStatusOut,
 )
+from app.schemas.user_data import ReportRef
 from app.services import research_service, search_service, user_data_service
 from app.services.auth_service import get_user_by_id
 from app.supervisor.progress import TERMINAL
@@ -106,6 +108,8 @@ async def get_task(
 ) -> ResearchTaskDetail:
     task = await user_data_service.get_research(db, user.user_id, task_id)
     detail = ResearchTaskDetail.model_validate(task)
+    report = (await latest_reports(db, user.user_id, [task_id])).get(task_id)
+    detail.report = ReportRef.model_validate(report) if report else None
     detail.agent_runs = [
         AgentRunOut.model_validate(r)
         for r in await research_service.agent_runs(db, user.user_id, task_id)
