@@ -425,7 +425,7 @@ not an error). "contradiction" is used only when the same fact differs, above a 
 
 | Check | Rule |
 | --- | --- |
-| Upstream agent unavailable | its output is missing or failed (e.g. "Fundamental analysis unavailable; financial risks could not be assessed.") |
+| Upstream agent unavailable | its output is missing or failed (e.g. "Fundamental analysis unavailable; financial risks could not be assessed."; when the stored statements still allow the checks, it says they were assessed from the statements only) |
 | Upstream data gaps | every `data_gaps` entry of the three agents (first 15 listed) |
 | Incomplete history | bars < 90% of the period's trading days (1M 21, 3M 63, 6M 126, 1Y 252, 3Y 756, 5Y 1260) |
 | Price gaps | more than 5 weekdays missing between consecutive bars |

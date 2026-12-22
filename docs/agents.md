@@ -191,13 +191,22 @@ low-reliability source reports it (news matched only by an ambiguous alias or co
 
 - `risk_metrics.py`: pure functions (volatility reused from the Technical agent, drawdown,
   historical VaR/CVaR, beta/correlation, downside deviation, worst day/week/month, down days).
-- `qualitative.py`: financial flags from the Fundamental output, general sector themes from the
-  editable `sector_risks.yaml` (labelled as general considerations), a rule table of
-  cross-agent conflicts (each listed with both sides, never resolved), missing/outdated
-  information, and the data-confidence score.
-- `scenarios.py`: 2–3 "If … then …" scenarios built only from the flags, conflicts and events
-  given. LLM scenarios must cite provided ids, add no numbers and use no probability, target or
-  advice language; otherwise deterministic templates are used.
+- `financial_risks.py`: five rule-based checks (debt, revenue and profitability, cash flow,
+  stability, operating expenses). Each is `identified`, `not_identified` or `cannot_confirm`, with
+  its evidence. They use the Module 2 statements, so they still work when the Fundamental agent is
+  unavailable, and the output then says so.
+- `sector_risks.py` + `sector_risks.yaml`: sector themes, marked "supported by news" (with links) or
+  "general sector consideration".
+- `conflicts.py`: the Risk agent's own comparison of the other agents. Both sides are kept.
+- `data_checks.py`: missing, incomplete, outdated or unverifiable information.
+- `scenarios.py`: exactly three scenarios (Positive, Negative, Uncertain), built from cited
+  findings and labelled "Hypothetical scenario, not a forecast." The LLM may only rephrase them.
+- `assessment.py`: data confidence, known / uncertain / missing, and the overall risk level with
+  its points breakdown.
+- `qualitative.py`: the older risk flags, kept for compatibility.
+
+Input: `AgentRequest` plus `UpstreamOutputs`, where `None` means that agent is unavailable. Every
+formula and threshold: [calculations.md](calculations.md), "Risk metrics".
 
 ## Tests
 
@@ -274,7 +283,8 @@ exactly 3 scenarios. A `partial` output is valid with a warning.
 
 ## LangGraph Supervisor: the workflow (Module 7)
 
-Diagram: [supervisor-workflow.md](supervisor-workflow.md) (generated from the code).
+Diagram, state, retry policy, example output and scenario tests:
+[supervisor-workflow.md](supervisor-workflow.md).
 
 ### Design decision: why three agents in parallel and Risk after them
 
@@ -341,9 +351,10 @@ summary text. `app/reports/summary.py` writes the executive summary the first ti
 ### Live progress and audit
 
 `service.py` consumes `graph.astream(stream_mode=["updates", "custom"])` and saves
-`research_tasks.progress` after each node update; the SSE endpoint sends every saved change. The
-`custom` events are needed because an update only arrives when a node *ends*: they report that an
-agent started or is being retried. `agent_runs` gets one row per **attempt**.
+`research_tasks.progress` after each node update. `GET /api/v1/research/{id}/status` and the SSE
+stream both return the same status object, built from it by `progress.status_view`. The `custom`
+events are needed because an update only arrives when a node *ends*: they report that an agent
+started or is being retried. `agent_runs` gets one row per **attempt**.
 
 ### Checkpointer
 

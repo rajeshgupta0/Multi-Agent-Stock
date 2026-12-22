@@ -39,6 +39,11 @@ UNAVAILABLE_TEXT = {
         "news-based comparisons were not possible."
     ),
 }
+# Used instead when the Module 2 statements still allow the financial-risk checks.
+FROM_STATEMENTS_TEXT = (
+    "Fundamental analysis unavailable; financial risks were assessed from the stored financial "
+    "statements only."
+)
 
 
 def latest_fiscal_period_end(
@@ -82,13 +87,27 @@ def check_information(
     }
     for name, o in upstream.items():
         if o is None or o.status == "failed":
+            text = UNAVAILABLE_TEXT[name]
+            if (
+                name == "fundamental"
+                and statements is not None
+                and any(
+                    s.available
+                    for s in (
+                        statements.income_annual,
+                        statements.balance_annual,
+                        statements.cashflow_annual,
+                    )
+                )
+            ):
+                text = FROM_STATEMENTS_TEXT
             why = agent_errors.get(name) or (o.error if o is not None else None)
             out.append(
                 _issue(
                     f"unavailable_{name}",
                     "unavailable",
                     f"{name.replace('_', ' ').title()} analysis unavailable",
-                    UNAVAILABLE_TEXT[name] + (f" Reason: {why}." if why else ""),
+                    text + (f" Reason: {why}." if why else ""),
                 )
             )
     gaps = [
