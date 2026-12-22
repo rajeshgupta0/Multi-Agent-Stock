@@ -28,6 +28,7 @@ class UnconfiguredSource:
     name: str
     kind: NewsKind
     reason: str
+    exchanges: frozenset[Exchange] = frozenset(Exchange)  # where it could have been used
 
 
 @dataclass
@@ -85,7 +86,10 @@ def build_news_sources(settings: Settings, cache: Cache) -> NewsSources:
     else:
         s.unconfigured.append(
             UnconfiguredSource(
-                "sec_edgar_filings", "official", "SEC_USER_AGENT not set (required by SEC)"
+                "sec_edgar_filings",
+                "official",
+                "SEC_USER_AGENT not set (required by SEC)",
+                frozenset({Exchange.NYSE, Exchange.NASDAQ}),
             )
         )
     for exchange, url, label in (
@@ -106,6 +110,7 @@ def build_news_sources(settings: Settings, cache: Cache) -> NewsSources:
                     "official",
                     f"{label} corporate announcements: no published feed configured "
                     f"({label}_ANNOUNCEMENTS_RSS_URL); the site is not scraped",
+                    frozenset({exchange}),
                 )
             )
     if settings.NEWS_IR_RSS_FEEDS:

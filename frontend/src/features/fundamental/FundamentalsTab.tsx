@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { lazy, Suspense } from 'react'
 
 import { fundamentalKey, runFundamental, type FundamentalOutput } from '@/api/agents'
 import type { Period } from '@/api/market'
@@ -10,12 +11,14 @@ import { Table } from '@/components/ui/Table'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { PeriodSelector } from '@/features/stock/OverviewTab'
 import { formatDate, formatDateTime } from '@/lib/format'
-import { formatMetricValue } from '@/lib/metrics'
+import { formatMetricValue, METRIC_LABEL } from '@/lib/metrics'
 import { DISCLAIMER } from '@/lib/constants'
 
+const FinancialCharts = lazy(() => import('./FinancialCharts'))
 const STALE_MS = 60 * 60 * 1000
 
 const label = (name: string) =>
+  METRIC_LABEL[name] ??
   name
     .replace(/_pct$/, ' %')
     .replace(/_/g, ' ')
@@ -110,16 +113,57 @@ function Peers({ out }: { out: FundamentalOutput }) {
   )
 }
 
+const KEY_FIGURES: { name: string; title: string; reported?: boolean }[] = [
+  { name: 'total_revenue', title: 'Revenue', reported: true },
+  { name: 'net_income', title: 'Earnings (net income)', reported: true },
+  { name: 'net_margin', title: 'Net margin' },
+  { name: 'debt_to_equity', title: 'Debt to equity' },
+  { name: 'pe_ratio', title: 'P/E' },
+  { name: 'pb_ratio', title: 'P/B' },
+  { name: 'roe', title: 'ROE' },
+]
+
+/** Stored values only: the latest reported year, or the calculated metric. */
+function KeyFigures({ out }: { out: FundamentalOutput }) {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="key-figures">
+      {KEY_FIGURES.map(({ name, title, reported }) => {
+        const row = reported ? out.history.find((r) => r.metric === name) : undefined
+        const metric = reported ? undefined : out.metrics.find((m) => m.name === name)
+        const value = (reported ? row?.values[0]?.value : metric?.value) ?? null
+        const note =
+          value === null
+            ? (metric?.reason ?? 'not reported by the provider')
+            : row?.values[0]
+              ? `Year ending ${formatDate(row.values[0].period_end)}`
+              : metric?.period
+        return (
+          <li key={name} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+            <p className="text-sm font-medium">{title}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums">
+              {formatMetricValue(value, row?.unit ?? metric?.unit ?? null, name)}
+            </p>
+            {note && <p className="text-xs text-slate-600 dark:text-slate-300">{note}</p>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function FundamentalsTab({
   exchange,
   symbol,
   period,
   onPeriodChange,
+  stored,
 }: {
   exchange: string
   symbol: string
   period: Period
-  onPeriodChange: (p: Period) => void
+  onPeriodChange?: (p: Period) => void
+  /** Show this stored output of a research run instead of running the agent. */
+  stored?: FundamentalOutput
 }) {
   const query = useQuery({
     queryKey: fundamentalKey(exchange, symbol, period),
@@ -127,13 +171,14 @@ export function FundamentalsTab({
     staleTime: STALE_MS,
     gcTime: STALE_MS,
     retry: false,
+    enabled: !stored,
   })
-  const out = query.data
+  const out = stored ?? query.data
 
   return (
     <div className="space-y-6">
-      <PeriodSelector value={period} onChange={onPeriodChange} />
-      {query.isPending ? (
+      {onPeriodChange && <PeriodSelector value={period} onChange={onPeriodChange} />}
+      {!stored && query.isPending ? (
         <div className="grid gap-3 sm:grid-cols-3">
           <Skeleton className="h-24" label="Running the Fundamental agent" />
           <Skeleton className="h-24" />
@@ -155,7 +200,10 @@ export function FundamentalsTab({
               </p>
             )}
           </Card>
-          <Card title="Ratios and key figures">
+          <Card title="Key figures">
+            <KeyFigures out={out} />
+          </Card>
+          <Card title="All ratios">
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {out.metrics.map((m) => (
                 <li
@@ -182,6 +230,9 @@ export function FundamentalsTab({
           </Card>
           {out.history.length > 0 && (
             <Card title="Historical comparison">
+              <Suspense fallback={<Skeleton className="h-72" />}>
+                <FinancialCharts history={out.history} />
+              </Suspense>
               <History out={out} />
             </Card>
           )}

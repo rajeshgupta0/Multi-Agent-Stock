@@ -8,7 +8,7 @@ import { StartResearchButton } from '@/features/research/StartResearchButton'
 import { formatDateTime } from '@/lib/format'
 import { serverErrorMessage } from '@/lib/errors'
 
-import { ReportViewer } from './ReportViewer'
+import { MissingReport, ReportViewer } from './ReportViewer'
 
 const READY = new Set(['completed', 'partial'])
 
@@ -69,7 +69,11 @@ export function ReportTab({ exchange, symbol }: { exchange: string; symbol: stri
         </Link>{' '}
         ({latest.analysis_period}, {latest.status}).
       </p>
-      <ReportViewer taskId={latest.task_id} symbol={symbol} />
+      {latest.report && latest.report.status !== 'failed' ? (
+        <ReportViewer reportId={latest.report.report_id} />
+      ) : (
+        <MissingReport taskId={latest.task_id} reason={latest.report?.error ?? null} />
+      )}
     </div>
   )
 }

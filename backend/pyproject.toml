@@ -117,7 +117,7 @@ markers = ["live: real provider data over the network; needs LIVE_TESTS=1"]
 # SQLAlchemy's async engine runs ORM code in greenlets; without this, lines after an await
 # inside a session call are reported as missed.
 concurrency = ["greenlet", "thread"]
-source = ["app/validation", "app/agents", "app/services"]
+source = ["app/validation", "app/agents", "app/services", "app/supervisor", "app/reports"]
 branch = false
 
 [tool.coverage.report]

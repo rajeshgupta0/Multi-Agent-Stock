@@ -164,7 +164,8 @@ def peer_comparison(
     by_name = {m.name: m.value for m in company_metrics}
     rows: list[PeerRow] = []
     for peer in inp.peers:
-        values = {m.name: m.value for m in compute_all(peer)}  # same rules, peer's own currencies
+        # Same rules; the rate is used only by a peer with the same currency pair.
+        values = {m.name: m.value for m in compute_all(peer, inp.fx)}
         rows.append(
             PeerRow(
                 symbol=peer.security.symbol,
@@ -297,6 +298,8 @@ def _fmt(v: float, unit: str) -> str:
         return f"{v:.2f}%"
     if unit == "x":
         return f"{v:.2f}x"
+    if len(unit) == 3 and unit.isupper():  # a currency code
+        return f"{unit} {v:,.0f}"
     return f"{v:,.2f}"
 
 

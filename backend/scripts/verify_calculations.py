@@ -35,14 +35,17 @@ from app.agents.common.schemas import SecurityRef
 from app.agents.fundamental.agent import FundamentalAgent
 from app.agents.fundamental.schemas import (
     FundamentalInput,
+    FxConversion,
     LatestPrice,
     ProfileData,
     StatementPeriodData,
     StatementSet,
 )
 from app.agents.risk.agent import RiskAgent
+from app.agents.risk.risk_metrics import max_drawdown
 from app.agents.risk.schemas import RiskBar, RiskInput
 from app.agents.technical.agent import TechnicalAgent
+from app.agents.technical.indicators import sma
 from app.agents.technical.schemas import Bar, TechnicalInput
 from app.core.markets import Exchange
 from app.services.statements import normalise_statement
@@ -73,6 +76,7 @@ class Fixture:
     rows: list[dict[str, str]]
     statements: dict[str, dict[str, Any]]  # name -> {"currency", "frame": split json}
     profile: dict[str, Any]
+    fx: dict[str, Any] | None  # stored exchange rate, when statements use another currency
 
 
 def load(folder: Path) -> Fixture:
@@ -95,6 +99,9 @@ def load(folder: Path) -> Fixture:
         rows=rows,
         statements=statements,
         profile=json.loads((folder / "profile.json").read_text(encoding="utf-8")),
+        fx=json.loads((folder / "fx.json").read_text(encoding="utf-8"))
+        if (folder / "fx.json").exists()
+        else None,
     )
 
 
@@ -236,33 +243,36 @@ def ref_roe(fx: Fixture) -> RefValue:
     return RefValue(None, "net income not available")
 
 
-def _currency_problem(fx: Fixture) -> str | None:
-    stmt = fx.statements["balance_annual"]["currency"]
-    price = fx.meta["currency"]
-    if stmt and stmt != price:
-        return f"statements in {stmt}, price in {price}: not combined (no FX rate supplied)"
-    return None
+def _rate(fx: Fixture) -> tuple[float | None, str]:
+    """Units of the price currency per unit of the statement currency."""
+    stmt, price = fx.statements["balance_annual"]["currency"], fx.meta["currency"]
+    if not stmt or stmt == price:
+        return 1.0, ""
+    if fx.fx and (fx.fx["from_currency"], fx.fx["to_currency"]) == (stmt, price):
+        return float(fx.fx["rate"]), f", {stmt} to {price} at {fx.fx['rate']:.4f}"
+    return None, f"statements in {stmt}, price in {price}, and no stored rate"
 
 
 def ref_pe(fx: Fixture) -> RefValue:
-    price = fx.close[-1]
-    q = fx.statements["income_quarterly"]
+    q, a = fx.statements["income_quarterly"], fx.statements["income_annual"]
     cols = sorted(q["frame"]["columns"], reverse=True)[:4]
-    eps_values = [_frame_item(q, EPS_LABELS, q["frame"]["columns"].index(c)) for c in cols]
+    quarterly = [_frame_item(q, EPS_LABELS, q["frame"]["columns"].index(c)) for c in cols]
+    newest = a["frame"]["columns"].index(sorted(a["frame"]["columns"], reverse=True)[0])
+    shares = fx.profile.get("shares_outstanding")
     eps: float | None
-    if len(cols) == 4 and all(v is not None for v in eps_values):
-        eps = sum(v for v in eps_values if v is not None)
-    else:
-        a = fx.statements["income_annual"]
-        newest = sorted(a["frame"]["columns"], reverse=True)[0]
-        eps = _frame_item(a, EPS_LABELS, a["frame"]["columns"].index(newest))
-    if eps is None:
-        return RefValue(None, "diluted EPS not provided by the source")
-    if (problem := _currency_problem(fx)) is not None:
-        return RefValue(None, problem)
+    if len(cols) == 4 and all(v is not None for v in quarterly):
+        eps, basis = sum(v for v in quarterly if v is not None), "TTM diluted EPS"
+    elif (eps := _frame_item(a, EPS_LABELS, newest)) is not None:
+        basis = "annual diluted EPS"
+    else:  # no EPS row at all: annual net income per current share
+        income = _frame_item(a, NET_INCOME_LABELS, newest)
+        eps, basis = (income / float(shares) if income and shares else None), "net income / shares"
+    rate, note = _rate(fx)
+    if eps is None or rate is None:
+        return RefValue(None, note or "neither EPS nor net income per share available")
     if eps <= 0:
         return RefValue(None, "not meaningful: EPS <= 0")
-    return RefValue(price / eps)
+    return RefValue(fx.close[-1] / (eps * rate), f"price / ({basis}){note}")
 
 
 def ref_pb(fx: Fixture) -> RefValue:
@@ -270,13 +280,16 @@ def ref_pb(fx: Fixture) -> RefValue:
     newest = sorted(bal["frame"]["columns"], reverse=True)[0]
     equity = _frame_item(bal, EQUITY_LABELS, bal["frame"]["columns"].index(newest))
     shares = fx.profile.get("shares_outstanding")
-    if (problem := _currency_problem(fx)) is not None:
-        return RefValue(None, problem)
+    rate, note = _rate(fx)
+    if rate is None:
+        return RefValue(None, note)
     if equity is None or not shares:
         return RefValue(None, "equity or shares outstanding not available")
     if equity <= 0:
         return RefValue(None, "not meaningful: equity <= 0")
-    return RefValue(fx.close[-1] / (equity / float(shares)))
+    return RefValue(
+        fx.close[-1] / (equity / float(shares) * rate), f"price / (equity / shares){note}"
+    )
 
 
 # ------------------------------------------------------------------ agent runs
@@ -349,6 +362,9 @@ async def run_agents(fx: Fixture) -> dict[str, Any]:
             income_quarterly=_statement_set(fx.statements["income_quarterly"], "income"),
             balance_annual=_statement_set(fx.statements["balance_annual"], "balance"),
             shares_outstanding=shares,
+            fx=FxConversion.model_validate({k: fx.fx[k] for k in FxConversion.model_fields})
+            if fx.fx
+            else None,
         )
     )
     metrics: dict[str, Any] = {}
@@ -399,10 +415,12 @@ async def compare(fx: Fixture) -> list[Row]:
         return mv.value, (mv.reason or mv.status or "") if mv.value is None else ""
 
     checks: list[tuple[str, str, float | None, str]] = [
+        ("SMA 5", "technical.sma_5", ref_sma(fx.close, 5), "close"),
         ("SMA 20", "technical.sma_20", ref_sma(fx.close, 20), "close"),
         ("SMA 50", "technical.sma_50", ref_sma(fx.close, 50), "close"),
         ("SMA 200", "technical.sma_200", ref_sma(fx.close, 200), "close"),
         ("EMA 12", "technical.ema_12", ref_ema_series(fx.close, 12)[-1], "close"),
+        ("EMA 26", "technical.ema_26", ref_ema_series(fx.close, 26)[-1], "close"),
         ("EMA 50", "technical.ema_50", ref_ema_series(fx.close, 50)[-1], "close"),
         ("RSI 14 (Wilder)", "technical.rsi_14", ref_rsi(fx.close, 14), "close"),
         ("MACD line (12,26)", "technical.macd_line", macd[0] if macd else None, "close"),
@@ -421,8 +439,8 @@ async def compare(fx: Fixture) -> list[Row]:
             ref_max_drawdown(risk_series),
             "adj. close" if use_adj else "close",
         ),
-        ("P/E", "fundamental.pe_ratio", pe.value, pe.reason or "price / TTM diluted EPS"),
-        ("P/B", "fundamental.pb_ratio", pb.value, pb.reason or "price / (equity / shares)"),
+        ("P/E", "fundamental.pe_ratio", pe.value, pe.reason or ""),
+        ("P/B", "fundamental.pb_ratio", pb.value, pb.reason or ""),
         ("ROE (%)", "fundamental.roe", roe.value, roe.reason or ""),
     ]
     rows: list[Row] = []
@@ -432,6 +450,30 @@ async def compare(fx: Fixture) -> list[Row]:
             note = f"unavailable in both: {why or note}"
         rows.append(Row(fx.key, label, value, ref, note))
     return rows
+
+
+def worked_examples() -> list[Row]:
+    """The two examples given in the project documents, through the app's own functions."""
+    closes = [100.0, 110.0, 120.0, 130.0, 140.0]
+    peak_trough = [1000.0, 800.0]
+    days = pd.date_range("2025-01-01", periods=2)
+    drawdown = max_drawdown(pd.Series(peak_trough, index=days))
+    return [
+        Row(
+            "Worked example (Module 4)",
+            "SMA 5 of 100, 110, 120, 130, 140",
+            float(sma(pd.Series(closes), 5).iloc[-1]),
+            120.0,
+            "document states 120",
+        ),
+        Row(
+            "Worked example (Module 6)",
+            "Drawdown 1000 to 800 (%)",
+            drawdown.max_drawdown * 100 if drawdown else None,
+            -20.0,
+            "document states -20%",
+        ),
+    ]
 
 
 def _fmt(v: float | None) -> str:
@@ -473,14 +515,14 @@ def render(rows: list[Row], fixtures: list[Fixture]) -> str:
         "",
         "## Results",
         "",
-        "| Security | Metric | Agent value | Reference value | Abs diff | Result | Note |",
-        "| --- | --- | ---: | ---: | ---: | --- | --- |",
+        "| Metric | Company | App value | Reference value | Abs diff | Tolerance | Result | Note |",
+        "| --- | --- | ---: | ---: | ---: | ---: | --- | --- |",
     ]
     for r in rows:
         diff = "n/a" if r.diff is None else f"{r.diff:.2e}"
         lines.append(
-            f"| {r.security} | {r.metric} | {_fmt(r.agent_value)} | {_fmt(r.reference)} "
-            f"| {diff} | {'PASS' if r.passed else '**FAIL**'} | {r.note} |"
+            f"| {r.metric} | {r.security} | {_fmt(r.agent_value)} | {_fmt(r.reference)} "
+            f"| {diff} | {ABS_TOL:g} | {'PASS' if r.passed else '**FAIL**'} | {r.note} |"
         )
     lines += [
         "",
@@ -490,12 +532,12 @@ def render(rows: list[Row], fixtures: list[Fixture]) -> str:
         "**Risk** metrics use the adjusted close when every bar has one (risk agent rule).",
         "- **EMA** is seeded with the simple mean of the first n values (docs/calculations.md), "
         "so values differ from libraries that seed with the first price.",
-        "- **P/E** needs diluted EPS. The yfinance statements captured here contain no "
-        "`Diluted EPS` row for either company, so P/E is reported as unavailable by both the "
-        "agent and the reference (with a key, FMP or SEC EDGAR supply EPS).",
+        "- **P/E**: the yfinance statements captured here contain no `Diluted EPS` row for "
+        "either company, so both sides use the documented fallback: latest annual net income "
+        "divided by current shares outstanding.",
         "- **INFY**: Yahoo reports Infosys's statements in USD while the NSE price is in INR. "
-        "Price-based ratios (P/E, P/B) are therefore not computed: CLAUDE.md rule 9 forbids "
-        "mixing currencies without a documented FX conversion. ROE uses statement values only.",
+        "Statement values are converted with the stored rate in `fx.json` "
+        "(source, date and retrieval time included) before P/E and P/B are computed.",
         "",
         "*For research and educational purposes only. Not investment advice.*",
         "",
@@ -508,7 +550,7 @@ async def verify() -> tuple[list[Row], list[Fixture]]:
     rows: list[Row] = []
     for fx in fixtures:
         rows.extend(await compare(fx))
-    return rows, fixtures
+    return rows + worked_examples(), fixtures
 
 
 def main() -> int:

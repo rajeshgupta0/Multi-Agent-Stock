@@ -10,6 +10,7 @@ from typing import Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.common.schemas import Provenance
+from app.agents.fundamental.calculations import statement_currency
 from app.agents.fundamental.schemas import CompanyFundamentals, FundamentalInput, FxConversion
 from app.agents.risk.schemas import BenchmarkSeries, RiskBar
 from app.agents.technical.schemas import Bar, TechnicalConfig, TechnicalInput
@@ -18,6 +19,7 @@ from app.models.security import Security
 from app.providers.registry import ProviderRegistry
 from app.schemas.market_data import PriceResponse
 from app.services import agent_inputs, prices, risk_inputs
+from app.services import fx as fx_rates
 
 Period = Literal["1M", "3M", "6M", "1Y", "3Y", "5Y"]
 # Indicators need warm-up history (SMA200, 1-year volatility median), so short periods are
@@ -46,6 +48,17 @@ def price_provenance(history: PriceResponse) -> list[Provenance]:
     return []
 
 
+async def statement_fx(
+    registry: ProviderRegistry, company: CompanyFundamentals
+) -> tuple[FxConversion | None, Provenance | None]:
+    """A sourced rate, only when the statements and the price use different currencies."""
+    statements, price = statement_currency(company), company.latest_price
+    if statements is None or price.date is None or statements == price.currency.upper():
+        return None, None
+    found = await fx_rates.fetch_rate(registry, statements, price.currency.upper(), price.date)
+    return found or (None, None)
+
+
 async def fundamental_input(
     db: AsyncSession,
     registry: ProviderRegistry,
@@ -58,6 +71,10 @@ async def fundamental_input(
     industry = company.profile.industry if company.profile else None
     peer_securities = await agent_inputs.find_peers(db, security, industry, peers)
     peer_data = [await agent_inputs.company_fundamentals(db, registry, p) for p in peer_securities]
+    if fx is None:
+        fx, source = await statement_fx(registry, company)
+        if source is not None:
+            company.provenance.append(source)
     agent_input = FundamentalInput(
         **company.model_dump(),
         analysis_period=period,

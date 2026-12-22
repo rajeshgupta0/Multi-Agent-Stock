@@ -239,17 +239,14 @@ export function WorkspaceHome() {
                 <ul className="divide-y divide-slate-200 dark:divide-slate-800">
                   {summary.data.recent_reports.map((r) => (
                     <li
-                      key={`${r.task_id}-${r.format}`}
+                      key={r.report_id}
                       className="flex items-center justify-between gap-2 py-2 text-sm"
                     >
-                      <Link
-                        to={`/reports?task=${r.task_id}`}
-                        className="font-medium hover:underline"
-                      >
+                      <Link to={`/reports/${r.report_id}`} className="font-medium hover:underline">
                         {r.security.symbol} report
                       </Link>
                       <span className="text-xs text-slate-600 dark:text-slate-300">
-                        {r.format.toUpperCase()} · {formatDateTime(r.created_at)}
+                        {formatDateTime(r.generated_at)}
                       </span>
                     </li>
                   ))}

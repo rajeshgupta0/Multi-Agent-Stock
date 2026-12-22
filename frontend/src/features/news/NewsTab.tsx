@@ -393,7 +393,16 @@ export function ConflictsPanel({ conflicts }: { conflicts: NewsConflict[] }) {
   )
 }
 
-export function NewsTab({ exchange, symbol }: { exchange: string; symbol: string }) {
+export function NewsTab({
+  exchange,
+  symbol,
+  stored,
+}: {
+  exchange: string
+  symbol: string
+  /** Show this stored output of a research run instead of running the agent. */
+  stored?: NewsSentimentOutput
+}) {
   const [days, setDays] = useState<NewsWindow>(30)
   const [filters, setFilters] = useState<NewsFilters>(DEFAULT_FILTERS)
   const query = useQuery({
@@ -402,23 +411,26 @@ export function NewsTab({ exchange, symbol }: { exchange: string; symbol: string
     staleTime: NEWS_STALE_MS,
     gcTime: NEWS_STALE_MS,
     retry: false,
+    enabled: !stored,
   })
-  const out = query.data
+  const out = stored ?? query.data
   const articles = useMemo(() => (out ? applyFilters(out.articles, filters) : []), [out, filters])
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          label="News window"
-          options={NEWS_WINDOWS.map((d) => ({ value: String(d), label: `${d} days` }))}
-          value={String(days)}
-          onChange={(v) => setDays(Number(v) as NewsWindow)}
-        />
-        <Button onClick={() => void query.refetch()} loading={query.isFetching}>
-          Run news analysis
-        </Button>
-      </div>
+      {!stored && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SegmentedControl
+            label="News window"
+            options={NEWS_WINDOWS.map((d) => ({ value: String(d), label: `${d} days` }))}
+            value={String(days)}
+            onChange={(v) => setDays(Number(v) as NewsWindow)}
+          />
+          <Button onClick={() => void query.refetch()} loading={query.isFetching}>
+            Run news analysis
+          </Button>
+        </div>
+      )}
 
       {query.isFetching && (
         <div
@@ -436,7 +448,7 @@ export function NewsTab({ exchange, symbol }: { exchange: string; symbol: string
             : 'The news analysis could not be run.'}
         </Alert>
       )}
-      {query.isPending && !query.isError && <Skeleton className="h-64 w-full" />}
+      {!stored && query.isPending && !query.isError && <Skeleton className="h-64 w-full" />}
 
       {out && (
         <>

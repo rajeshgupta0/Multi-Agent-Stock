@@ -1,6 +1,12 @@
 import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { Spinner } from '@/components/ui/Button'
-import type { AgentStatus, AgentStatusInfo, SupervisorAgent, TaskStatus } from '@/types/api'
+import type {
+  AgentStatus,
+  AgentStatusInfo,
+  StageStatus,
+  SupervisorAgent,
+  TaskStatus,
+} from '@/types/api'
 
 import { ANALYSIS_LABEL, formatDuration } from './labels'
 
@@ -32,6 +38,7 @@ const STEP_LABEL: Record<string, string> = {
   risk_analysis: 'Analysing risk',
   identify_conflicts: 'Comparing the agents’ findings',
   prepare_consolidated_output: 'Putting the results together',
+  generate_report: 'Writing the report',
 }
 
 function note(a: AgentStatusInfo): string | null {
@@ -87,6 +94,34 @@ function AgentRow({ agent: a }: { agent: AgentStatusInfo }) {
   )
 }
 
+const REPORT_LABEL: Partial<Record<StageStatus, [string, BadgeTone]>> = {
+  pending: ['Pending', 'neutral'],
+  running: ['Writing', 'info'],
+  completed: ['Completed', 'success'],
+  partial: ['Partial', 'warning'],
+  failed: ['Failed', 'danger'],
+  skipped: ['Not created', 'neutral'],
+}
+
+function ReportRow({ report }: { report: TaskStatus['report'] }) {
+  const [label, tone] = REPORT_LABEL[report.status] ?? ['Not created', 'neutral']
+  return (
+    <li
+      data-testid="report-status"
+      className="flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-center sm:gap-3"
+    >
+      <span className="w-52 shrink-0 text-sm font-medium">Report</span>
+      <Badge tone={tone}>
+        {report.status === 'running' && <Spinner />}
+        {label}
+      </Badge>
+      {report.detail && (
+        <span className="text-xs text-slate-600 dark:text-slate-400">{report.detail}</span>
+      )}
+    </li>
+  )
+}
+
 export function AgentStatusRows({ status }: { status: TaskStatus }) {
   return (
     <div>
@@ -97,6 +132,7 @@ export function AgentStatusRows({ status }: { status: TaskStatus }) {
         {status.agents.map((a) => (
           <AgentRow key={a.name} agent={a} />
         ))}
+        <ReportRow report={status.report} />
       </ul>
       {status.current_step && (
         <p
@@ -133,7 +169,7 @@ export function StatusBanner({ status }: { status: TaskStatus }) {
     >
       {s === 'completed' && (
         <p>
-          <strong>Completed.</strong> Every requested analysis is available.
+          <strong>Completed.</strong> Every requested analysis and the report are available.
         </p>
       )}
       {s === 'failed' && (
@@ -154,6 +190,8 @@ export function StatusBanner({ status }: { status: TaskStatus }) {
               </span>
             )
           })}
+          {status.report.status === 'failed' &&
+            `The report could not be generated: ${status.report.detail ?? 'no reason was recorded'}. `}
           Other results are shown.
         </>
       )}

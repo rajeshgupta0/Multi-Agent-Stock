@@ -156,7 +156,7 @@ units. Ratios are multiples ("x"). Statement values are in the reported currency
 | Net margin | net_income / revenue × 100 | as above |
 | ROE | net_income / average(equity_{t−1}, equity_t) × 100. Without the opening balance, closing equity is used and `reason` says so | average equity ≤ 0 (`invalid_input`) |
 | ROA | net_income / average(total_assets_{t−1}, total_assets_t) × 100 (same fallback) | average assets ≤ 0 |
-| P/E | price / TTM diluted EPS. TTM = sum of the **last 4 quarterly** diluted EPS (4 consecutive quarters spanning ≤ 300 days). Otherwise the latest annual EPS, labelled in `period` | EPS ≤ 0 → null, "not meaningful: negative earnings"; currency mismatch |
+| P/E | price / TTM diluted EPS. TTM = sum of the **last 4 quarterly** diluted EPS (4 consecutive quarters spanning ≤ 300 days). Otherwise the latest annual EPS. If no diluted EPS is reported at all: price / (latest annual net_income / current shares_outstanding), an estimate that ignores dilution. The basis used is labelled in `period` and `formula` | EPS ≤ 0 → null, "not meaningful: negative earnings"; currency mismatch |
 | P/B | price / (total_equity / shares_outstanding) | equity ≤ 0 (`invalid_input`); currency mismatch |
 | Market cap | price × shares_outstanding, in the price currency | price or shares missing |
 | Debt-to-equity | total_debt / total_equity; total_debt = long-term + short-term debt if total is not reported (labelled) | equity ≤ 0 (`invalid_input`) |
@@ -167,14 +167,17 @@ units. Ratios are multiples ("x"). Statement values are in the reported currency
 | FCF margin | FCF / revenue (same fiscal year) × 100 | revenue ≤ 0 |
 | OCF / net income | operating_cash_flow / net_income (earnings quality) | NI ≤ 0 → "not meaningful: negative earnings" |
 
-**Currency check.** P/E and P/B combine the price (trading currency) with per-share statement
+**Currency check.** Rates come from `app/services/fx.py`. P/E and P/B combine the price (trading currency) with per-share statement
 values (reported currency). If the two currencies differ, for example an Indian listing priced
-in INR whose provider statements are in USD, both ratios are `invalid_input` with the reason.
-The exception is when the caller supplies a documented `FxConversion` (`from_currency`,
-`to_currency`, `rate`, `source`, `as_of`). Per-share values are then converted
+in INR whose provider statements are in USD, the statement values are first converted with a
+documented `FxConversion` (`from_currency`,
+`to_currency`, `rate`, `source`, `as_of`). The per-share value is converted
 (`value × rate`) and the rate, pair, source and date are recorded in `inputs`. Ratios that use
 only statement data (margins, ROE, D/E…), or only the price (market cap), are unaffected. The
-API does not fetch FX rates itself.
+rate is the provider's last daily close of the pair on or before the price date (at most 10 days
+earlier), listed among the sources. If no rate can be retrieved, both ratios are
+`invalid_input` with the reason. One current rate is applied to a full-year figure, so the
+result is approximate. Two currencies are never combined without a conversion.
 
 **History table.** Each metric is recomputed for every available annual period. Direction
 compares the latest value with the previous one using the relative change

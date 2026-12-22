@@ -62,6 +62,7 @@ function live(over: Partial<TaskStatus> = {}): TaskStatus {
       agent('risk', 'pending'),
     ],
     warnings: [],
+    report: { status: 'pending', detail: null },
     error: null,
     updated_at: '2026-12-01T10:00:05Z',
     ...over,
@@ -72,6 +73,7 @@ const TIMED_OUT = { last_error_kind: 'transient', last_error_message: 'provider 
 const PARTIAL = live({
   overall_status: 'partial',
   current_step: null,
+  report: { status: 'partial', detail: null },
   agents: [
     agent('fundamental', 'completed', { duration_ms: 1200 }),
     agent('technical', 'completed', { duration_ms: 300 }),
@@ -102,6 +104,13 @@ function task(overrides: Partial<ResearchTaskDetail> = {}): ResearchTaskDetail {
 }
 
 const COMPLETED = task({
+  report: {
+    report_id: 'r-1',
+    version: 1,
+    status: 'partial',
+    generated_at: '2026-12-01T10:01:00Z',
+    error: null,
+  },
   status: 'partial',
   completed_at: '2026-12-01T10:01:00Z',
   error: 'Agents not available: news_sentiment (timed out after 120 s)',
@@ -222,6 +231,65 @@ afterEach(() => {
 })
 
 describe('research run page', () => {
+  it('keeps every section of the run in tabs, with the reason for a missing one', async () => {
+    const { calls } = mockFetch({
+      ...signedIn,
+      'GET /research/t-1': json({
+        ...COMPLETED,
+        supervisor_output: {
+          overall_status: 'partial',
+          reason: null,
+          warnings: [],
+          unavailable_sections: [{ agent: 'news', reason: 'provider timeout' }],
+        },
+      }),
+      'GET /research/t-1/status': json(PARTIAL),
+      'GET /research/t-1/summary': json(SUMMARY),
+    })
+    renderRoute('/research/t-1')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('tab', { name: 'News' }))
+    expect(screen.getByTestId('section-unavailable')).toHaveTextContent(
+      'Not available provider timeout',
+    )
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Summary',
+      'Fundamentals',
+      'Technical',
+      'News',
+      'Risk',
+      'Report',
+    ])
+    // the page shows what was stored; it never runs an agent itself
+    expect(calls.some((c) => c.path.startsWith('/agents'))).toBe(false)
+  })
+
+  it('offers to regenerate a failed report and keeps the results', async () => {
+    const { calls } = mockFetch({
+      ...signedIn,
+      'GET /research/t-1': json({
+        ...COMPLETED,
+        report: { ...COMPLETED.report, status: 'failed', error: 'disk full' },
+      }),
+      'GET /research/t-1/status': json({
+        ...PARTIAL,
+        report: { status: 'failed', detail: 'disk full' },
+      }),
+      'GET /research/t-1/summary': json(SUMMARY),
+      'POST /research/t-1/report/regenerate': json({ report_id: 'r-2', version: 2 }, 201),
+    })
+    renderRoute('/research/t-1?tab=report')
+    expect(await screen.findByTestId('missing-report')).toHaveTextContent(
+      'The report could not be generated: disk full. The analysis results are kept.',
+    )
+    expect(await screen.findByTestId('report-status')).toHaveTextContent('ReportFaileddisk full')
+    expect(screen.queryByRole('link', { name: 'Open report' })).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Regenerate report' }))
+    await vi.waitFor(() =>
+      expect(calls.some((c) => c.path === '/research/t-1/report/regenerate')).toBe(true),
+    )
+  })
+
   it('follows the stream and loads the full results when it reports a final status', async () => {
     vi.stubGlobal('EventSource', FakeEventSource)
     let detailCalls = 0
@@ -327,7 +395,7 @@ describe('research run page', () => {
     ).toBe(true)
     expect(screen.getByRole('link', { name: 'Open report' })).toHaveAttribute(
       'href',
-      '/reports?task=t-1',
+      '/reports/r-1',
     )
   })
 

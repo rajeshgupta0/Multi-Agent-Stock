@@ -158,6 +158,8 @@ async def fetch_and_store(
     retrieved_at = now
 
     for u in sources.unconfigured:
+        if Exchange(security.exchange) not in u.exchanges:
+            continue  # it would not cover this company even if it were configured
         statuses.append(
             NewsSourceStatus(name=u.name, kind=u.kind, status="not_configured", detail=u.reason)
         )

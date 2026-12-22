@@ -265,11 +265,13 @@ def fundamental_analysis(out: FundamentalOutput, book: SourceBook) -> Section:
             ids = book.statements or book.market
             if name in PRICE_BASED:
                 ids = [*book.market, *book.statements]
+                if name != "market_cap":
+                    ids += book.rates
             st.append(value_statement(metric, topic, ids))
     for f in out.findings:
         st.append(_say("interpretation", "Findings", _sentence(f.title, f.detail), book.statements))
     if out.currency_check and out.currency_check.note:
-        st.append(_say("limitation", "Currency", out.currency_check.note))
+        st.append(_say("limitation", "Currency", out.currency_check.note, book.rates))
     tables = [_history_table(out)] if out.history else []
     if not out.history:
         missing.append("historical performance: no annual statements")
@@ -399,12 +401,17 @@ def _event_statement(e: CorporateEvent, book: SourceBook) -> Statement:
     return _say("fact" if ids else "limitation", topic or "Other events", text, ids)
 
 
-OFFICIAL_SOURCES = ("sec_edgar", "nse_announcements", "bse_announcements", "investor_relations")
+OFFICIAL_SOURCES = {
+    "sec_edgar_filings": "SEC EDGAR filings",
+    "nse_announcements": "NSE announcements",
+    "bse_announcements": "BSE announcements",
+    "investor_relations_rss": "investor relations feeds",
+}
 
 
 def _official_gaps(out: NewsSentimentOutput) -> list[str]:
     names = [g.reason.split(":")[0] for g in out.data_gaps if g.field == "news_source"]
-    return [label(n) for n in names if n.startswith(OFFICIAL_SOURCES)]
+    return [OFFICIAL_SOURCES[n] for n in names if n in OFFICIAL_SOURCES]
 
 
 def news_and_sentiment(out: NewsSentimentOutput, book: SourceBook) -> Section:
@@ -632,7 +639,7 @@ def sources_and_limitations(doc: ConsolidatedResearch, book: SourceBook) -> Sect
         )
     for agent, out in doc.outputs().items():
         for g in out.data_gaps:
-            text = f"{AGENT_LABEL[agent]}: {label(g.field)}: {g.reason.rstrip('.')}. {g.impact}"
+            text = f"{AGENT_LABEL[agent]}: {label(g.field)}: {g.reason.rstrip('.')}. {g.impact[:1].upper()}{g.impact[1:]}"
             st.append(_say("limitation", "Missing information", text.rstrip(".") + "."))
     confidence = doc.risk.data_confidence if doc.risk else None
     if confidence:

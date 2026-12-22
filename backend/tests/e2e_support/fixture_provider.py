@@ -113,6 +113,8 @@ class FixtureProvider(MarketDataProvider):
         *,
         adjusted: bool = True,
     ) -> ProviderResult[RawPriceFrame]:
+        if security.symbol.endswith("=X"):
+            return self._stored_rate(security, start, end, interval)
         d = self._get(security)
         if interval != "1d":
             raise self._unsupported(f"interval {interval}")
@@ -128,6 +130,25 @@ class FixtureProvider(MarketDataProvider):
             RawPriceFrame(frame, security.currency, security.exchange, interval, "raw"),
             self._prov(d, "prices"),
         )
+
+    def _stored_rate(
+        self, pair: SecurityRef, start: date, end: date, interval: str
+    ) -> ProviderResult[RawPriceFrame]:
+        for path in sorted(FIXTURES.glob("*/fx.json")):
+            d = json.loads(path.read_text(encoding="utf-8"))
+            day = date.fromisoformat(d["as_of"])
+            if f"{d['from_currency']}{d['to_currency']}=X" == pair.symbol and start <= day < end:
+                frame = pd.DataFrame({"close": [d["rate"]]}, index=pd.DatetimeIndex([day]))
+                return ProviderResult(
+                    RawPriceFrame(frame, d["to_currency"], pair.exchange, interval, "raw"),
+                    ProvenanceMeta(
+                        source="yfinance (stored test fixture)",
+                        retrieved_at=datetime.fromisoformat(d["retrieved_at"]),
+                        provider_symbol=pair.symbol,
+                        source_url=d["source_url"],
+                    ),
+                )
+        raise ProviderNoDataError(NAME, f"no stored rate for {pair.symbol}")
 
     async def get_profile(self, security: SecurityRef) -> ProviderResult[CompanyProfile]:
         d = self._get(security)

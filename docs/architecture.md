@@ -1,6 +1,170 @@
 # Architecture
 
-_Status: skeleton. Filled in as modules land._
+StockSage is a React single-page app, a FastAPI backend and a PostgreSQL database. Research runs
+are executed by a LangGraph workflow that coordinates four agents and then builds a report.
+
+```mermaid
+flowchart LR
+    U[User's browser] -->|HTTPS| F[React app]
+    F -->|"/api/v1, JSON and SSE"| A[FastAPI]
+    A --> P[(PostgreSQL)]
+    A -.->|"optional: queue, rate limits, cache"| R[(Redis)]
+    R -.-> W[Research worker]
+    A --> S[LangGraph Supervisor]
+    W -.-> S
+    S --> G1[Fundamental]
+    S --> G2[Technical]
+    S --> G3[News and Sentiment]
+    G1 & G2 & G3 --> G4[Risk]
+    G4 --> C[Consolidated result]
+    C --> B[Report builder]
+    B --> P
+    A --> D["Data providers: yfinance, GDELT, and optional keyed sources"]
+    G1 & G2 & G3 & G4 -.->|"explains given numbers only"| L[LLM provider]
+    B -.-> L
+```
+
+Dotted lines are optional: without Redis, runs execute inside the API process; without an LLM key,
+summaries come from fixed templates.
+
+## A research run
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant React
+    participant API as FastAPI
+    participant DB as PostgreSQL
+    participant Sup as Supervisor
+    participant Ag as Agents
+    participant Rep as Report builder
+    User->>React: Start research
+    React->>API: POST /research (one request)
+    API->>DB: research_tasks row, status queued
+    API-->>React: 202 with task_id
+    API->>Sup: run in the background
+    React->>API: GET /research/{id}/events (SSE)
+    Sup->>DB: load and validate prices, profile, statements, news
+    par independent analyses
+        Sup->>Ag: Fundamental
+    and
+        Sup->>Ag: Technical
+    and
+        Sup->>Ag: News and Sentiment
+    end
+    Ag-->>Sup: outputs, validated against their schemas
+    Sup->>Sup: retry temporary failures, mark the rest unavailable
+    Sup->>Ag: Risk, with whatever is available
+    Sup->>DB: agent_results, conflicts, consolidated result
+    Sup->>Rep: generate_report
+    Rep->>DB: research_reports and source_documents
+    API-->>React: status updates, then done
+    React->>API: GET report, PDF or Markdown
+```
+
+## Database: the six main tables
+
+Generated from the models with `python -m scripts.er_diagram`.
+
+```mermaid
+erDiagram
+    users ||--o{ saved_stocks : user_id
+    users ||--o{ research_tasks : user_id
+    research_tasks ||--o{ research_tasks : rerun_of
+    research_tasks ||--o{ agent_results : task_id
+    research_tasks ||--o{ source_documents : task_id
+    research_tasks ||--o{ research_reports : task_id
+    users ||--o{ research_reports : user_id
+    users {
+        uuid user_id PK
+        citext email
+        text password_hash
+        text full_name
+        boolean is_active
+        datetime created_at
+        datetime updated_at
+        datetime last_login_at
+    }
+    saved_stocks {
+        uuid id PK
+        uuid user_id FK
+        uuid security_id FK
+        text note
+        datetime added_at
+    }
+    research_tasks {
+        uuid task_id PK
+        uuid user_id FK
+        uuid security_id FK
+        text status
+        text analysis_period
+        array requested_agents
+        datetime started_at
+        datetime completed_at
+        text error
+        datetime created_at
+        jsonb progress
+        jsonb agent_outputs
+        jsonb supervisor_output
+        jsonb report_summary
+        jsonb data_snapshot_ids
+        integer llm_tokens_used
+        uuid rerun_of FK
+    }
+    agent_results {
+        uuid id PK
+        uuid task_id FK
+        text agent_name
+        text agent_version
+        text status
+        datetime started_at
+        datetime finished_at
+        integer duration_ms
+        text error
+        jsonb output
+    }
+    source_documents {
+        uuid source_id PK
+        uuid task_id FK
+        text source_type
+        text title
+        text source_name
+        text url
+        datetime published_at
+        datetime retrieved_at
+        array used_in_sections
+        text url_check_status
+        datetime url_checked_at
+    }
+    research_reports {
+        uuid report_id PK
+        uuid task_id FK
+        uuid user_id FK
+        integer version
+        text status
+        text error
+        jsonb report_json
+        text markdown
+        blob pdf
+        datetime generated_at
+        text generator_version
+        integer llm_tokens_used
+        numeric citation_coverage
+        numeric completeness
+    }
+```
+
+| Name in the project document | Table | Note |
+| --- | --- | --- |
+| Users | `users` | |
+| Research Tasks | `research_tasks` | |
+| Agent Results | `agent_results` | renamed from `agent_runs` in migration 0013; one row per attempt |
+| Source Documents | `source_documents` | added in migration 0013 |
+| Research Reports | `research_reports` | replaces `reports` in migration 0013; one row per version |
+| Saved Stocks | `saved_stocks` | renamed from `watchlist_items` in migration 0013; the API path is still `/watchlist` |
+
+Other tables: `user_preferences`, `refresh_tokens`, `securities`, `price_bars`,
+`company_profiles`, `financial_statements`, `news_articles` and `data_fetch_log`.
 
 ## Components
 
@@ -33,8 +197,8 @@ _Status: skeleton. Filled in as modules land._
   `/api/v1/auth`. Only its SHA-256 is stored. It rotates on every refresh. Presenting a token
   that was already rotated revokes all of the user's refresh tokens (reuse detection).
 - Passwords: argon2id via argon2-cffi.
-- Rate limits: login/register are limited per (IP, email) and per IP. The limiter is in-memory,
-  per process. Use a Redis-backed limiter before running several workers.
+- Rate limits: login/register are limited per (IP, email) and per IP. The limiter is in-memory
+  per process, or shared through Redis when `REDIS_URL` is set.
 
 ## Frontend session handling
 
@@ -54,7 +218,7 @@ _Status: skeleton. Filled in as modules land._
 
 ## User-owned data
 
-`watchlist_items`, `user_preferences` and `research_tasks` belong to a user. Every service query
+`saved_stocks`, `user_preferences`, `research_tasks` and `research_reports` belong to a user. Every service query
 filters by the authenticated `user_id`. Another user's row returns `404`, never `403`. Each
 resource has explicit isolation tests (`tests/integration/test_user_data.py`).
 

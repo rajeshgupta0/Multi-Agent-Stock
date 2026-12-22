@@ -101,6 +101,13 @@ describe('research history page', () => {
         news: 'unavailable',
         risk: 'skipped',
       },
+      report: {
+        report_id: 'r-1',
+        version: 1,
+        status: 'partial',
+        generated_at: '2026-12-01T10:01:00Z',
+        error: null,
+      },
     }
     const { calls } = mockFetch({
       'POST /research/t-1/rerun': json({
@@ -121,18 +128,24 @@ describe('research history page', () => {
       }),
       ...signedIn,
       'GET /research': (_init, url) => {
-        const symbol = new URL(url).searchParams.get('symbol')
-        const items = !symbol || symbol === 'INFY' ? [task] : []
+        const q = new URL(url).searchParams.get('q')
+        const items = !q || q === 'INFY' ? [task] : []
         return json({ items, page: 1, size: 20, total: items.length })
       },
     })
     renderRoute('/research')
-    const link = await screen.findByRole('link', { name: /INFY/ })
+    const item = await screen.findByTestId('history-item')
+    const link = within(item).getByRole('link', { name: 'Infosys Limited (INFY)' })
     expect(link).toHaveAttribute('href', '/research/t-1')
-    expect(link).toHaveTextContent('Period 1Y')
-    const item = screen.getByTestId('history-item')
+    expect(item).toHaveTextContent('Period 1Y')
+    expect(within(item).getByRole('link', { name: 'Open report for INFY' })).toHaveAttribute(
+      'href',
+      '/reports/r-1',
+    )
+    expect(
+      within(item).getByRole('button', { name: 'Download PDF report for INFY' }),
+    ).toBeInTheDocument()
     expect(within(item).getByText('Partial')).toBeInTheDocument()
-    expect(item).toHaveTextContent('Coverage 1/2')
     expect(within(item).getByText('News Analysis: Unavailable')).toBeInTheDocument()
     expect(within(item).getByText('Technical Analysis: Skipped')).toBeInTheDocument()
 
@@ -142,7 +155,7 @@ describe('research history page', () => {
     expect(calls.some((c) => c.path === '/research/t-1/rerun')).toBe(true)
   })
 
-  it('filters history by symbol', async () => {
+  it('searches and filters the history', async () => {
     const task = {
       task_id: 't-1',
       status: 'completed',
@@ -154,20 +167,26 @@ describe('research history page', () => {
       created_at: '2026-12-01T10:00:00Z',
       security: SECURITY,
     }
-    const { calls } = mockFetch({
+    const urls: string[] = []
+    mockFetch({
       ...signedIn,
       'GET /research': (_init, url) => {
-        const symbol = new URL(url).searchParams.get('symbol')
-        const items = !symbol || symbol === 'INFY' ? [task] : []
+        urls.push(url)
+        const q = new URL(url).searchParams.get('q')
+        const items = !q || q === 'INFY' ? [task] : []
         return json({ items, page: 1, size: 20, total: items.length })
       },
     })
     renderRoute('/research')
     await screen.findByRole('link', { name: /INFY/ })
 
-    await userEvent.setup().type(screen.getByLabelText('Filter by symbol'), 'tcs')
-    expect(await screen.findByText('No research found for TCS.')).toBeInTheDocument()
-    expect(calls.some((c) => c.path === '/research')).toBe(true)
+    const user = userEvent.setup()
+    expect(screen.getByTestId('history-item')).toHaveTextContent('Not available') // no report
+    await user.type(screen.getByLabelText('Company or ticker'), 'tcs')
+    expect(await screen.findByText('No research matches these filters.')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Status'), 'In Progress')
+    await user.selectOptions(screen.getByLabelText('Market'), 'NSE')
+    await vi.waitFor(() => expect(urls.at(-1)).toMatch(/q=tcs&status=running&exchange=NSE/))
   })
 })
 

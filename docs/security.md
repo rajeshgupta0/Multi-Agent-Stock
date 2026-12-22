@@ -38,7 +38,7 @@ missing row, so IDs cannot be probed. The audit covered every user-owned endpoin
 
 | Endpoint(s) | Owner filter | Isolation test |
 | --- | --- | --- |
-| `GET/POST /watchlist`, `PATCH/DELETE /watchlist/{id}` | `watchlist_items.user_id` | `test_user_data.py::test_watchlist_isolation` |
+| `GET/POST /watchlist`, `PATCH/DELETE /watchlist/{id}` | `saved_stocks.user_id` | `test_user_data.py::test_watchlist_isolation` |
 | `GET/PUT /preferences` | `user_preferences.user_id` | `test_user_data.py::test_preferences_update_and_isolation` |
 | `GET /research`, `GET/DELETE /research/{id}` | `research_tasks.user_id` | `test_user_data.py::test_research_history_isolation` |
 | `POST /research/{id}/rerun`, `/events-token`, `GET /events` | `get_research(user_id, id)` + stream token bound to user and task | `test_research.py::test_user_b_cannot_read_or_stream_user_a_task` |
@@ -262,5 +262,5 @@ manually.
   `POST /auth/refresh`, and that endpoint returns a token in the body that a cross-site
   page cannot read. All other endpoints use bearer tokens, which browsers never attach
   automatically.
-- **PDF reports need Pango/GTK** (WeasyPrint). They work in the Docker image; on bare
-  Windows the PDF endpoint returns `503 PDF_UNAVAILABLE`.
+- **Report charts need Chrome or Chromium** (kaleido). Without it, or with
+  `REPORT_CHARTS_ENABLED=false`, the PDF is still produced (ReportLab) but without charts.

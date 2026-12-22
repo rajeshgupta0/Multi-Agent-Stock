@@ -24,7 +24,14 @@ async def test_every_metric_matches_the_reference_within_tolerance() -> None:
     assert not failed, failed
     names = {r.metric for r in rows}
     for wanted in (
+        "SMA 5",
         "SMA 20",
+        "SMA 50",
+        "EMA 26",
+        "MACD signal (9)",
+        "MACD histogram",
+        "SMA 5 of 100, 110, 120, 130, 140",
+        "Drawdown 1000 to 800 (%)",
         "EMA 12",
         "RSI 14 (Wilder)",
         "MACD line (12,26)",
@@ -37,7 +44,8 @@ async def test_every_metric_matches_the_reference_within_tolerance() -> None:
         assert wanted in names
     # Most checks must be real numeric comparisons, not "unavailable in both".
     numeric = [r for r in rows if r.diff is not None]
-    assert len(numeric) >= 25 and max(r.diff or 0 for r in numeric) <= ABS_TOL
+    assert len(numeric) == len(rows)  # nothing is skipped as unavailable
+    assert len(numeric) >= 36 and max(r.diff or 0 for r in numeric) <= ABS_TOL
 
 
 def test_reference_helpers_on_hand_checked_values() -> None:

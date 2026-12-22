@@ -9,11 +9,14 @@ import {
   updateWatchlistNote,
   watchlistKey,
 } from '@/api/userData'
+import { getWorkspaceSummary, workspaceKey, type WatchlistCard } from '@/api/workspace'
 import { PageHeader } from '@/components/layout/WorkspaceLayout'
 import { Alert } from '@/components/ui/Alert'
 import { Button, Spinner } from '@/components/ui/Button'
 import { inputClass } from '@/components/ui/styles'
-import { EXCHANGE_LABEL, formatDate } from '@/lib/format'
+import { StartResearchButton } from '@/features/research/StartResearchButton'
+import { EXCHANGE_LABEL, formatDate, formatDateTime } from '@/lib/format'
+import { formatPrice } from '@/lib/money'
 import { toast } from '@/store/toast'
 import type { WatchlistItem } from '@/types/api'
 
@@ -68,8 +71,22 @@ function NoteCell({ item }: { item: WatchlistItem }) {
   )
 }
 
+function LastPrice({ card }: { card: WatchlistCard | undefined }) {
+  if (!card || card.last_close === null) return <>Not available</>
+  return (
+    <span title={`${card.source}, retrieved ${formatDateTime(card.retrieved_at)}`}>
+      {formatPrice(card.last_close, card.currency)}
+      <span className="block text-xs text-slate-600 dark:text-slate-400">
+        {formatDate(card.last_trade_date)}
+      </span>
+    </span>
+  )
+}
+
 export function WatchlistPage() {
   const queryClient = useQueryClient()
+  const summary = useQuery({ queryKey: workspaceKey, queryFn: getWorkspaceSummary })
+  const cards = new Map((summary.data?.watchlist ?? []).map((c) => [c.item_id, c]))
   const { data, isPending, isError, error } = useQuery({
     queryKey: watchlistKey,
     queryFn: getWatchlist,
@@ -145,26 +162,32 @@ export function WatchlistPage() {
                   <td className="max-w-[14rem] truncate px-3 py-2">{item.security.name}</td>
                   <td className="px-3 py-2">{EXCHANGE_LABEL[item.security.exchange]}</td>
                   <td className="px-3 py-2">{item.security.currency}</td>
-                  <td
-                    className="px-3 py-2 text-slate-600 dark:text-slate-400"
-                    title="Live prices arrive with the market data module"
-                  >
-                    Not available
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                    <LastPrice card={cards.get(item.id)} />
                   </td>
                   <td className="px-3 py-2">
                     <NoteCell item={item} />
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">{formatDate(item.added_at)}</td>
                   <td className="px-3 py-2 text-right">
-                    <Button
-                      variant="ghost"
-                      className="px-2 py-1 text-red-600 dark:text-red-400"
-                      onClick={() => remove.mutate(item)}
-                      disabled={remove.isPending}
-                      aria-label={`Remove ${item.security.symbol} (${item.security.exchange}) from watchlist`}
-                    >
-                      Remove
-                    </Button>
+                    <div className="flex items-center justify-end gap-1">
+                      <StartResearchButton
+                        exchange={item.security.exchange}
+                        symbol={item.security.symbol}
+                        label="Research"
+                        variant="secondary"
+                        className="px-2 py-1 text-xs"
+                      />
+                      <Button
+                        variant="ghost"
+                        className="px-2 py-1 text-red-600 dark:text-red-400"
+                        onClick={() => remove.mutate(item)}
+                        disabled={remove.isPending}
+                        aria-label={`Remove ${item.security.symbol} (${item.security.exchange}) from watchlist`}
+                      >
+                        Remove
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

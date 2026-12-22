@@ -27,6 +27,7 @@ class SourceBook:
         self.doc = doc
         self.entries: dict[tuple[str, datetime], SourceEntry] = {}
         self.market: list[str] = []
+        self.rates: list[str] = []  # exchange rates used to convert statement values
         self.statements: list[str] = []
         self.profile: list[str] = []
         self.benchmark: list[str] = []
@@ -72,6 +73,13 @@ class SourceBook:
             as_of=p.as_of_date,
         )
 
+    def _rate(self, p: Provenance) -> str:
+        pair = p.source.split()[-1].removesuffix("=X")
+        title = f"Exchange rate: {pair[:3]} to {pair[3:]}"
+        return self.add(
+            "market_data", p.source, title, p.source_url, p.retrieved_at, as_of=p.as_of_date
+        )
+
     def _benchmark_name(self) -> str:
         risk = self.doc.risk
         info = risk.benchmark if risk else {}
@@ -85,7 +93,9 @@ class SourceBook:
             if agent == "news":
                 continue
             for p in out.provenance:
-                if agent == "risk" and self._is_benchmark(p):
+                if p.source.endswith("=X"):
+                    self._remember(self.rates, self._rate(p))
+                elif agent == "risk" and self._is_benchmark(p):
                     self._remember(self.benchmark, self._provenance(p, "benchmark"))
                 elif isinstance(out, FundamentalOutput) and p.as_of_date is None:
                     if p.retrieved_at == profile_at:

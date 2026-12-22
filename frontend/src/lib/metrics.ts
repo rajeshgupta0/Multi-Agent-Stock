@@ -1,6 +1,16 @@
-import { NOT_AVAILABLE } from './money'
+import { formatMoney, NOT_AVAILABLE } from './money'
 
 export const METRIC_LABEL: Record<string, string> = {
+  total_revenue: 'Revenue',
+  net_income: 'Net income',
+  revenue_growth_yoy: 'Revenue growth (year on year)',
+  revenue_cagr: 'Revenue growth per year (CAGR)',
+  eps_diluted: 'Diluted EPS',
+  eps_diluted_growth: 'Diluted EPS growth',
+  roa: 'Return on assets',
+  market_cap: 'Market capitalisation',
+  fcf_margin: 'Free cash flow margin',
+  ocf_to_net_income: 'Operating cash flow to net income',
   pe_ratio: 'P/E ratio',
   pb_ratio: 'P/B ratio',
   roe: 'Return on equity',
@@ -18,6 +28,7 @@ export function formatMetricValue(value: number | null, unit: string | null, nam
   if (value === null || !Number.isFinite(value)) return NOT_AVAILABLE
   const u = (unit ?? '').trim()
   if (name.startsWith('var_') || name.startsWith('cvar_')) return `−${value.toFixed(2)}%`
+  if (u === 'INR' || u === 'USD') return formatMoney(value, u)
   if (u.startsWith('%')) return `${value.toFixed(2)}%`
   if (u === 'x' || u === 'ratio') return `${value.toFixed(2)}×`.replace('×', u === 'x' ? '×' : '')
   return value.toFixed(2)

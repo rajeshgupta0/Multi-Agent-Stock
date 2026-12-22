@@ -354,7 +354,7 @@ summary text. `app/reports/summary.py` writes the executive summary the first ti
 `research_tasks.progress` after each node update. `GET /api/v1/research/{id}/status` and the SSE
 stream both return the same status object, built from it by `progress.status_view`. The `custom`
 events are needed because an update only arrives when a node *ends*: they report that an agent
-started or is being retried. `agent_runs` gets one row per **attempt**.
+started or is being retried. `agent_results` gets one row per **attempt**.
 
 ### Checkpointer
 

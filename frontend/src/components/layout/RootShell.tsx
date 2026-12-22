@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 
 import { restoreSession } from '@/api/auth'
 import { setSessionExpiredHandler } from '@/api/client'
@@ -14,6 +14,12 @@ export function RootShell() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { pathname } = useLocation()
+  const navigationType = useNavigationType()
+
+  // A new page starts at the top; Back and Forward keep the browser's own position.
+  useEffect(() => {
+    if (navigationType !== 'POP') document.documentElement.scrollTop = 0
+  }, [pathname, navigationType])
 
   useEffect(() => {
     setSessionExpiredHandler(() => {

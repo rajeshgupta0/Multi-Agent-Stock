@@ -79,7 +79,7 @@ export interface Preferences {
 export type PreferencesInput = Omit<Preferences, 'updated_at' | 'onboarded_at'>
 
 export type StageName =
-  'data' | 'fundamental' | 'technical' | 'news_sentiment' | 'risk' | 'synthesis'
+  'data' | 'fundamental' | 'technical' | 'news_sentiment' | 'risk' | 'synthesis' | 'report'
 export type StageStatus =
   | 'pending'
   | 'running'
@@ -116,8 +116,18 @@ export interface TaskStatus {
   current_step: string | null
   agents: AgentStatusInfo[]
   warnings: string[]
+  report: { status: StageStatus; detail: string | null }
   error: string | null
   updated_at: string | null
+}
+
+/** The newest report version of a task. */
+export interface ReportRef {
+  report_id: string
+  version: number
+  status: 'generated' | 'partial' | 'failed'
+  generated_at: string
+  error: string | null
 }
 
 export interface StageProgress {
@@ -156,6 +166,7 @@ export interface ResearchTask {
   progress?: ResearchProgress
   coverage?: CoverageSummary | null
   agent_status?: Record<SupervisorAgent, AgentStatus>
+  report?: ReportRef | null
 }
 
 export interface ResearchPage {
