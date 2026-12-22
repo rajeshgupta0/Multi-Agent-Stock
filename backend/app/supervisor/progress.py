@@ -6,7 +6,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from .state import AgentName
+from .errors import RETRY_ONCE
+from .state import ALL_AGENTS, AgentName
 
 STAGES: tuple[str, ...] = (
     "data",
@@ -49,6 +50,7 @@ def initial_progress(requested: list[str]) -> dict[str, Any]:
         },
         "retry_count": {},
         "errors": {},
+        "warnings": [],
         "updated_at": None,
     }  # fmt: skip
 
@@ -73,6 +75,78 @@ def set_stage(
 
 
 def skip_pending(progress: dict[str, Any], now: datetime, detail: str) -> None:
+    """Close whatever did not finish. An agent that never started is 'skipped'; one that was
+    interrupted is 'unavailable', so it can never look completed or still running."""
     for name, st in progress["stages"].items():
         if st["status"] not in FINAL_STAGE:
-            set_stage(progress, name, "skipped", now, detail)
+            interrupted = st["status"] in ("running", "retrying")
+            set_stage(progress, name, "unavailable" if interrupted else "skipped", now, detail)
+    for agent, status in progress["agent_status"].items():
+        if status not in ("completed", "unavailable", "skipped"):
+            progress["agent_status"][agent] = "skipped" if status == "pending" else "unavailable"
+
+
+# Stage statuses that are not agent statuses, for tasks stored before Module 7.
+_OLD_STATUS: dict[str, str] = {
+    "partial": "completed",
+    "timeout": "unavailable",
+    "failed": "unavailable",
+}
+
+
+def agent_statuses(progress: dict[str, Any], requested: list[str]) -> dict[str, str]:
+    """The Supervisor's status per agent (short names), also for older tasks."""
+    known = progress.get("agent_status") or {}
+    stages = progress.get("stages") or {}
+    out: dict[str, str] = {}
+    for agent in ALL_AGENTS:
+        stage = (stages.get(AGENT_STAGE[agent]) or {}).get("status")
+        fallback = "pending" if agent in requested else "skipped"
+        out[agent] = known.get(agent) or _OLD_STATUS.get(str(stage), stage) or fallback
+    return out
+
+
+def status_view(
+    task_id: Any,
+    status: str,
+    progress: dict[str, Any],
+    requested: list[str],
+    error: str | None,
+    max_retries: int,
+) -> dict[str, Any]:
+    """The public status object of a task: returned by /status and streamed by /events."""
+    agents = []
+    states = agent_statuses(progress, requested)
+    for agent in ALL_AGENTS:
+        stage = (progress.get("stages") or {}).get(AGENT_STAGE[agent]) or {}
+        errors = (progress.get("errors") or {}).get(agent) or []
+        last = errors[-1] if errors else {}
+        retries = 1 if last.get("kind") in RETRY_ONCE else max_retries
+        agents.append(
+            {
+                "name": agent,
+                "status": states[agent],
+                "retry_count": (progress.get("retry_count") or {}).get(agent, 0),
+                "max_attempts": retries + 1,
+                "last_error_kind": last.get("kind"),
+                "last_error_message": last.get("message"),
+                "started_at": stage.get("started_at"),
+                "finished_at": stage.get("finished_at"),
+                "duration_ms": stage.get("duration_ms"),
+                "detail": stage.get("detail"),
+            }
+        )
+    step = progress.get("step")
+    if status in TERMINAL:
+        step = None
+    elif step is None:
+        step = "queued" if status == "queued" else "collect_data"
+    return {
+        "task_id": task_id,
+        "overall_status": status,
+        "current_step": step,
+        "agents": agents,
+        "warnings": progress.get("warnings") or [],
+        "error": error,
+        "updated_at": progress.get("updated_at"),
+    }

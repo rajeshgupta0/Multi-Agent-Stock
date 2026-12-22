@@ -237,17 +237,21 @@ Prices are not part of the watchlist response yet.
 | Method & path | Result |
 | --- | --- |
 | `GET /research?page=1&size=20&symbol=INFY` | `{items, page, size, total}`; newest first; `size` ≤ 100; `symbol` filter is case-insensitive |
-| `POST /research` `{exchange, symbol, period, agents?}` | `202`; the running task is returned when the same request is still running |
+| `POST /research` `{ticker, market, analysis_period?, company_name?, agents?}` | `202` `{task_id, status, status_url, events_url, task_url, existing}`. The running task is returned when the same user already runs the same ticker, market and period. `company_name` is informational: the ticker and market identify the company. The earlier names `symbol`, `exchange`, `period` still work |
+| `GET /research/{task_id}/status` | live status: `{task_id, overall_status, current_step, agents[], warnings, error, updated_at}` |
 | `POST /research/{task_id}/rerun` | `202`; a new task, the old one is kept |
 | `GET /research/{task_id}` | `ResearchTask` + `agent_outputs`, `supervisor_output` (`ConsolidatedResearch`), `agent_runs` (one row per attempt) |
-| `GET /research/{task_id}/events` | Server-Sent Events with the task's progress |
+| `GET /research/{task_id}/events` | Server-Sent Events: `status` with the same object as `/status` on every change, then `done` |
 | `GET /research/{task_id}/summary` | `ReportSummary`: executive summary, themes, conflicts, unavailable sections. Written once by the report module, then stored. `409 REPORT_NOT_READY` until the task is `completed` or `partial` |
 | `GET /research/{task_id}/report?format=html\|pdf\|md\|json` | The report. In `json`, `outputs` is `{consolidated_research, summary}` |
 | `DELETE /research/{task_id}` | `204` |
 
 ResearchTask: `{task_id, status, analysis_period, requested_agents, started_at, completed_at,
 error, created_at, security}`. `status` ∈ `queued running completed partial failed`. Another
-user's task → `404`. `progress.agent_status` values: `pending running retrying completed
+user's task → `404`. Each entry of `agents`: `{name, status, retry_count, max_attempts,
+last_error_kind, last_error_message, started_at, finished_at, duration_ms, detail}`.
+`POST /api/research` and `GET /api/research/{task_id}/status` are aliases with the same handlers,
+authentication and rate limit. Agent status values: `pending running retrying completed
 unavailable skipped`. Schemas: `docs/schemas/consolidated_research.schema.json`,
 `docs/schemas/report_summary.schema.json`.
 

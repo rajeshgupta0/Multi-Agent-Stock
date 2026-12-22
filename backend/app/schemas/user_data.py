@@ -6,10 +6,18 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from app.core.markets import Exchange, Symbol
 from app.schemas.securities import SecuritySummary
+from app.supervisor.progress import agent_statuses
 
 NOTE_MAX_LENGTH = 1000
 
@@ -164,6 +172,12 @@ class ResearchTaskOut(BaseModel):
     llm_tokens_used: int = 0
     progress: dict[str, Any] = Field(default_factory=dict)
     coverage: CoverageSummary | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def agent_status(self) -> dict[str, str]:
+        """Status per agent (short names), for the history badges."""
+        return agent_statuses(self.progress, self.requested_agents)
 
     @model_validator(mode="before")
     @classmethod

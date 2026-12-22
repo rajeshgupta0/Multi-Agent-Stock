@@ -13,7 +13,8 @@ from app.core.markets import AGENT_NAMES
 from app.models.security import Security
 from app.models.user_data import AgentRun, ResearchTask
 from app.services.user_data_service import get_research
-from app.supervisor.progress import initial_progress
+from app.supervisor.progress import initial_progress, status_view
+from app.supervisor.state import SupervisorSettings
 
 ACTIVE = ("queued", "running")
 
@@ -93,17 +94,26 @@ async def agent_runs(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -
     return list(result.scalars().all())
 
 
-async def progress_snapshot(
+async def status_snapshot(
     db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID
-) -> tuple[str, dict[str, object], str | None] | None:
-    """Column query (no identity-map caching) for the event stream."""
+) -> tuple[int, dict[str, object]] | None:
+    """(change counter, public status object). Columns are read directly, so the identity map
+    never hides a newer row from the event stream."""
     row = (
         await db.execute(
-            select(ResearchTask.status, ResearchTask.progress, ResearchTask.error).where(
-                ResearchTask.task_id == task_id, ResearchTask.user_id == user_id
-            )
+            select(
+                ResearchTask.status,
+                ResearchTask.progress,
+                ResearchTask.requested_agents,
+                ResearchTask.error,
+            ).where(ResearchTask.task_id == task_id, ResearchTask.user_id == user_id)
         )
     ).one_or_none()
     if row is None:
         return None
-    return row[0], dict(row[1] or {}), row[2]
+    progress = dict(row.progress or {})
+    retries = SupervisorSettings.from_settings().max_retries
+    view = status_view(
+        task_id, row.status, progress, list(row.requested_agents), row.error, retries
+    )
+    return int(progress.get("seq", 0)), view

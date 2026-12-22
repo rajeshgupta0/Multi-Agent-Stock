@@ -7,7 +7,9 @@ everything is rolled back afterwards."""
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from httpx import AsyncClient
@@ -15,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user_data import AgentRun, ResearchTask
+from app.supervisor.progress import initial_progress, set_stage, skip_pending
 from app.supervisor.service import ResearchDeps
 from app.supervisor.state import SupervisorSettings
 from tests.fake_providers import FakeProvider
@@ -265,6 +268,106 @@ async def test_rerun_creates_a_new_task_and_history_keeps_both(
     assert all(i["coverage"]["ratio"] == 1.0 for i in history["items"])
 
 
+# ------------------------------------------------------------------ status and aliases
+
+
+MODULE7 = {
+    "company_name": "Infosys Limited",
+    "ticker": "infy",
+    "market": "NSE",
+    "analysis_period": "1Y",
+}
+
+
+async def test_module7_body_returns_202_and_the_status_shape(
+    client: AsyncClient, headers: dict[str, str]
+) -> None:
+    resp = await client.post("/api/v1/research", json=MODULE7, headers=headers)
+    assert resp.status_code == 202, resp.text
+    accepted = resp.json()
+    assert accepted["status"] == "queued"
+    assert accepted["status_url"] == f"/api/v1/research/{accepted['task_id']}/status"
+
+    status = (await client.get(accepted["status_url"], headers=headers)).json()
+    assert set(status) == {
+        "task_id",
+        "overall_status",
+        "current_step",
+        "agents",
+        "warnings",
+        "error",
+        "updated_at",
+    }
+    assert (status["overall_status"], status["current_step"]) == ("completed", None)
+    assert [a["name"] for a in status["agents"]] == ["fundamental", "technical", "news", "risk"]
+    for a in status["agents"]:
+        assert (a["status"], a["retry_count"], a["max_attempts"]) == ("completed", 0, 3)
+        assert a["last_error_kind"] is None and a["last_error_message"] is None
+        assert a["started_at"] <= a["finished_at"] and a["duration_ms"] >= 0
+
+
+@pytest.mark.parametrize("agents_factory", [agent_set(technical=FakeAgent("technical", raises))])
+async def test_status_reports_an_unavailable_agent_with_its_reason(
+    client: AsyncClient, headers: dict[str, str]
+) -> None:
+    task_id = (await start(client, headers))["task_id"]
+    status = (await client.get(f"/api/v1/research/{task_id}/status", headers=headers)).json()
+    assert status["overall_status"] == "partial"
+    technical = status["agents"][1]
+    assert (technical["status"], technical["last_error_kind"]) == ("unavailable", "internal")
+    assert "provider exploded" in technical["last_error_message"]
+    assert any(w.startswith("Technical analysis unavailable") for w in status["warnings"])
+    history = (await client.get("/api/v1/research", headers=headers)).json()
+    assert history["items"][0]["agent_status"] == {
+        "fundamental": "completed",
+        "technical": "unavailable",
+        "news": "completed",
+        "risk": "completed",
+    }
+
+
+async def test_document_aliases_use_the_same_handlers(
+    client: AsyncClient, headers: dict[str, str], queue: InlineQueue
+) -> None:
+    assert_error(await client.post("/api/research", json=MODULE7), 401, "UNAUTHORIZED")
+    queue.deps = None
+    resp = await client.post("/api/research", json=MODULE7, headers=headers)
+    assert resp.status_code == 202, resp.text
+    task_id = resp.json()["task_id"]
+    # idempotent across both paths and both sets of field names
+    assert (await start(client, headers))["task_id"] == task_id
+    alias = await client.get(f"/api/research/{task_id}/status", headers=headers)
+    v1 = await client.get(f"/api/v1/research/{task_id}/status", headers=headers)
+    assert alias.status_code == 200 and alias.json() == v1.json()
+    assert alias.json()["overall_status"] == alias.json()["current_step"] == "queued"
+    assert {a["status"] for a in alias.json()["agents"]} == {"pending"}
+    assert_error(await client.get(f"/api/research/{task_id}/status"), 401, "UNAUTHORIZED")
+
+
+@pytest.mark.parametrize("bad", [{"ticker": "INFY;DROP"}, {"market": "LSE"}, {"ticker": None}])
+async def test_module7_body_is_validated(
+    client: AsyncClient, headers: dict[str, str], bad: dict[str, object]
+) -> None:
+    resp = await client.post("/api/research", json={**MODULE7, **bad}, headers=headers)
+    assert_error(resp, 422, "VALIDATION_ERROR")
+
+
+def test_interrupted_agents_never_look_finished_or_running() -> None:
+    now = datetime(2026, 12, 4, tzinfo=UTC)
+    p = initial_progress(["fundamental", "technical", "news", "risk"])
+    p["agent_status"] |= {"fundamental": "completed", "news": "retrying"}
+    set_stage(p, "news_sentiment", "running", now)
+    set_stage(p, "news_sentiment", "retrying", now)
+    skip_pending(p, now, "the run stopped")
+    assert p["agent_status"] == {
+        "fundamental": "completed",
+        "technical": "skipped",
+        "news": "unavailable",
+        "risk": "skipped",
+    }
+    assert p["stages"]["news_sentiment"]["status"] == "unavailable"
+
+
 # ------------------------------------------------------------------ SSE
 
 
@@ -289,11 +392,14 @@ async def test_event_stream_with_stream_token(client: AsyncClient, headers: dict
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/event-stream")
     events = parse_sse(resp.text)
-    assert [e for e, _ in events] == ["progress", "done"]
-    assert '"status": "completed"' in events[-1][1]
+    assert [e for e, _ in events] == ["status", "done"]
+    # the event carries the same object as /status
+    status = await client.get(f"/api/v1/research/{task_id}/status", headers=headers)
+    assert json.loads(events[0][1]) == status.json()
+    assert json.loads(events[-1][1]) == {"overall_status": "completed"}
 
     with_header = await client.get(f"/api/v1/research/{task_id}/events", headers=headers)
-    assert [e for e, _ in parse_sse(with_header.text)] == ["progress", "done"]
+    assert [e for e, _ in parse_sse(with_header.text)] == ["status", "done"]
 
 
 async def test_event_stream_requires_auth(client: AsyncClient, headers: dict[str, str]) -> None:
@@ -318,7 +424,9 @@ async def test_user_b_cannot_read_or_stream_user_a_task(
     ).json()["token"]
 
     b = auth_header(await register_and_login(client, "bob@example.com"))
-    assert_error(await client.get(f"/api/v1/research/{task_id}", headers=b), 404, "NOT_FOUND")
+    for path in ("v1/research/{}", "v1/research/{}/status", "research/{}/status"):
+        url = f"/api/{path.format(task_id)}"
+        assert_error(await client.get(url, headers=b), 404, "NOT_FOUND")
     assert_error(
         await client.get(f"/api/v1/research/{task_id}/events", headers=b), 404, "NOT_FOUND"
     )

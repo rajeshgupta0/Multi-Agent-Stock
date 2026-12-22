@@ -100,9 +100,12 @@ class _Recorder:
                 set_stage(self.progress, "synthesis", "running", now)
             await self.save()
         elif kind == "agent_running":
-            self.progress["agent_status"][e["agent"]] = "running"
-            detail = f"attempt {e['attempt']}" if e["attempt"] > 1 else None
-            set_stage(self.progress, AGENT_STAGE[e["agent"]], "running", now, detail)
+            # A second or third attempt stays 'retrying' until it ends.
+            again = e["attempt"] > 1
+            status = "retrying" if again else "running"
+            self.progress["agent_status"][e["agent"]] = status
+            detail = f"attempt {e['attempt']}" if again else None
+            set_stage(self.progress, AGENT_STAGE[e["agent"]], status, now, detail)
             await self.save()
         elif kind == "agent_retrying":
             self.progress["agent_status"][e["agent"]] = "retrying"
@@ -134,6 +137,7 @@ class _Recorder:
         p = self.progress
         p["retry_count"].update(changed.get("retry_count") or {})
         p["errors"].update(changed.get("errors") or {})
+        p["warnings"] += changed.get("warnings") or []
         for agent, status in (changed.get("agent_status") or {}).items():
             p["agent_status"][agent] = status
             if status in ("pending", "skipped"):

@@ -17,17 +17,23 @@ test('run full research, follow progress, open the report and download it', asyn
     .click()
   await expect(page).toHaveURL(/\/research\/[0-9a-f-]{36}$/)
 
-  // Live progress: the stepper lists every stage.
-  const progress = page.getByRole('navigation', { name: 'Research progress' })
-  await expect(progress).toBeVisible()
-  for (const stage of ['Data', 'Fundamental', 'Technical', 'News', 'Risk', 'Consolidation']) {
-    await expect(progress).toContainText(stage)
+  // Live status: one row per agent, each ending in Completed.
+  for (const name of ['fundamental', 'technical', 'news', 'risk']) {
+    await expect(page.getByTestId(`agent-${name}`)).toContainText('Completed', {
+      timeout: 120_000,
+    })
   }
 
   // Results replace the waiting state (completed, or partial when an agent has gaps).
   await expect(page.getByTestId('executive-summary')).toBeVisible({ timeout: 120_000 })
   await expect(page.getByText(/^(Completed|Partial)$/).first()).toBeVisible()
   await expect(page.getByTestId('coverage')).toContainText('Technical')
+
+  // Conflicts and warnings have their own place, also when there is nothing to report.
+  const conflicts = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Conflicting signals' }) })
+  await expect(conflicts).toContainText(/Why it needs attention|No conflicts were detected/)
 
   // Report: in-app preview and downloads.
   await page.getByRole('link', { name: 'Open report' }).click()

@@ -8,121 +8,25 @@ import {
   TERMINAL_STATUSES,
   type ResearchConflict,
   type ResearchTaskDetail,
-  type SupervisorAgent,
   type ThemedFinding,
 } from '@/api/research'
 import { deleteResearchTask } from '@/api/userData'
 import { PageHeader } from '@/components/layout/WorkspaceLayout'
 import { Alert } from '@/components/ui/Alert'
+import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { Button, Spinner } from '@/components/ui/Button'
 import { Card } from '@/features/stock/common'
 import { EXCHANGE_LABEL, formatDateTime } from '@/lib/format'
 import { stockPath } from '@/lib/paths'
 import { toast } from '@/store/toast'
-import type { StageName, StageProgress, StageStatus } from '@/types/api'
+import type { SupervisorAgent } from '@/types/api'
 
+import { AgentStatusRows, StatusBanner } from './AgentStatusRows'
 import { StatusChip } from './StatusChip'
-import { AGENT_LABEL, AGENT_TAB } from './labels'
+import { AGENT_LABEL, AGENT_TAB, formatDuration } from './labels'
 import { useResearchTask } from './useResearchTask'
 
 const DISCLAIMER = 'For research and educational purposes only. Not investment advice.'
-
-const STAGE_LABEL: Record<StageName, string> = {
-  data: 'Data',
-  fundamental: 'Fundamental',
-  technical: 'Technical',
-  news_sentiment: 'News',
-  risk: 'Risk',
-  synthesis: 'Consolidation',
-}
-const STAGE_STYLE: Record<StageStatus, string> = {
-  pending:
-    'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400',
-  running:
-    'border-sky-400 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-100',
-  retrying:
-    'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100',
-  completed:
-    'border-emerald-400 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100',
-  partial:
-    'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100',
-  failed:
-    'border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
-  unavailable:
-    'border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
-  timeout:
-    'border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
-  skipped:
-    'border-dashed border-slate-300 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-400',
-}
-const STATUS_TEXT: Record<StageStatus, string> = {
-  pending: 'Waiting',
-  running: 'Running…',
-  retrying: 'Retrying…',
-  completed: 'Done',
-  partial: 'Done with gaps',
-  failed: 'Failed',
-  unavailable: 'Not available',
-  timeout: 'Timed out',
-  skipped: 'Skipped',
-}
-
-function duration(ms: number | null): string {
-  if (ms === null) return ''
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
-}
-
-function Stage({ name, stage }: { name: StageName; stage: StageProgress | undefined }) {
-  const status: StageStatus = stage?.status ?? 'pending'
-  return (
-    <li
-      data-testid={`stage-${name}`}
-      className={`min-w-[8rem] rounded-lg border px-3 py-2 text-sm ${STAGE_STYLE[status]}`}
-    >
-      <p className="flex items-center gap-1.5 font-medium">
-        {(status === 'running' || status === 'retrying') && <Spinner />}
-        {STAGE_LABEL[name]}
-      </p>
-      <p className="text-xs">
-        {STATUS_TEXT[status]}
-        {stage?.duration_ms != null && ` · ${duration(stage.duration_ms)}`}
-      </p>
-      {stage?.detail && status !== 'completed' && (
-        <p className="mt-0.5 line-clamp-2 text-xs opacity-80" title={stage.detail}>
-          {stage.detail}
-        </p>
-      )}
-    </li>
-  )
-}
-
-export function ProgressStepper({ task }: { task: ResearchTaskDetail }) {
-  const stages = task.progress?.stages ?? {}
-  const arrow = (
-    <span aria-hidden="true" className="self-center text-slate-400">
-      →
-    </span>
-  )
-  return (
-    <nav aria-label="Research progress">
-      <ol className="flex flex-wrap items-stretch gap-2">
-        <Stage name="data" stage={stages.data} />
-        {arrow}
-        <li className="list-none">
-          <ol aria-label="Run in parallel" className="flex flex-col gap-2">
-            <Stage name="fundamental" stage={stages.fundamental} />
-            <Stage name="technical" stage={stages.technical} />
-            <Stage name="news_sentiment" stage={stages.news_sentiment} />
-          </ol>
-        </li>
-        {arrow}
-        <Stage name="risk" stage={stages.risk} />
-        {arrow}
-        <Stage name="synthesis" stage={stages.synthesis} />
-      </ol>
-    </nav>
-  )
-}
 
 const DIRECTION_STYLE: Record<ThemedFinding['direction'], string> = {
   positive: 'border-l-emerald-500',
@@ -196,7 +100,12 @@ const SUPERVISOR_AGENT_LABEL: Record<SupervisorAgent, string> = {
 const CONFLICT_TYPE: Record<ResearchConflict['type'], string> = {
   divergent_signals: 'Divergent signals',
   contradiction: 'Contradiction',
-  data_conflict: 'Sources disagree',
+  data_conflict: 'Data conflict',
+}
+const CONFLICT_TONE: Record<ResearchConflict['type'], BadgeTone> = {
+  divergent_signals: 'info',
+  contradiction: 'danger',
+  data_conflict: 'warning',
 }
 
 function Conflicts({ conflicts }: { conflicts: ResearchConflict[] }) {
@@ -207,9 +116,7 @@ function Conflicts({ conflicts }: { conflicts: ResearchConflict[] }) {
     <ul className="space-y-3" data-testid="conflicts">
       {conflicts.map((c) => (
         <li key={c.id} className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
-          <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-            {CONFLICT_TYPE[c.type]} · {c.severity} attention
-          </p>
+          <Badge tone={CONFLICT_TONE[c.type]}>{CONFLICT_TYPE[c.type]}</Badge>
           <ul className="mt-1.5 grid gap-2 sm:grid-cols-2">
             {[c.finding_a, c.finding_b, ...c.other_findings].map((side, i) => (
               <li key={i} className="rounded bg-slate-50 p-2 text-sm dark:bg-slate-800/50">
@@ -221,7 +128,7 @@ function Conflicts({ conflicts }: { conflicts: ResearchConflict[] }) {
             ))}
           </ul>
           <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
-            {c.needs_attention_because}
+            <span className="font-medium">Why it needs attention:</span> {c.needs_attention_because}
           </p>
         </li>
       ))}
@@ -282,7 +189,7 @@ function Results({ task }: { task: ResearchTaskDetail }) {
                 </Link>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   {a.status}
-                  {a.duration_ms != null && ` · ${duration(a.duration_ms)}`}
+                  {a.duration_ms != null && ` · ${formatDuration(a.duration_ms)}`}
                 </p>
                 {a.error && <p className="text-xs text-red-700 dark:text-red-300">{a.error}</p>}
               </li>
@@ -292,11 +199,16 @@ function Results({ task }: { task: ResearchTaskDetail }) {
 
       {sup.themes.map((t) => (
         <Card key={t.theme} title={t.label}>
-          {t.findings.length === 0 ? (
+          {!t.available ? (
+            <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="unavailable">
+              <Badge tone={t.reason === 'not requested' ? 'neutral' : 'danger'}>
+                Not available
+              </Badge>
+              {t.reason ?? 'agent failed'}
+            </p>
+          ) : t.findings.length === 0 ? (
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              {t.available
-                ? 'No findings for this theme.'
-                : `Not available: ${t.reason ?? 'agent failed'}`}
+              No findings for this theme.
             </p>
           ) : (
             <ul className="space-y-2">
@@ -312,7 +224,7 @@ function Results({ task }: { task: ResearchTaskDetail }) {
         <Conflicts conflicts={sup.conflicts} />
       </Card>
       {sup.warnings.length > 0 && (
-        <Card title="Notes on this run">
+        <Card title="Warnings">
           <ul className="list-disc space-y-1 pl-5 text-sm" data-testid="run-warnings">
             {sup.warnings.map((w) => (
               <li key={w}>{w}</li>
@@ -328,7 +240,8 @@ export function ResearchTaskPage() {
   const { taskId = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { data, isPending, isError, error } = useResearchTask(taskId)
+  const { task, status: live } = useResearchTask(taskId)
+  const { data, isPending, isError, error } = task
   const remove = useMutation({
     mutationFn: () => deleteResearchTask(taskId),
     onSuccess: () => {
@@ -366,7 +279,8 @@ export function ResearchTaskPage() {
     )
   }
 
-  const done = TERMINAL_STATUSES.has(data.status)
+  const overall = live?.overall_status ?? data.status
+  const done = TERMINAL_STATUSES.has(overall)
   const sec = data.security
   return (
     <div className="space-y-6">
@@ -382,7 +296,7 @@ export function ResearchTaskPage() {
           description={`${sec.name} · ${EXCHANGE_LABEL[sec.exchange]} · ${sec.currency} · period ${data.analysis_period}`}
         />
         <div className="flex items-center gap-2" aria-live="polite">
-          <StatusChip status={data.status} />
+          <StatusChip status={overall} />
           {done && data.coverage && (
             <span className="text-xs text-slate-600 dark:text-slate-400">
               {data.coverage.succeeded.length} of{' '}
@@ -392,8 +306,10 @@ export function ResearchTaskPage() {
         </div>
       </div>
 
+      {live && <StatusBanner status={live} />}
+
       <Card title="Progress">
-        <ProgressStepper task={data} />
+        {live ? <AgentStatusRows status={live} /> : <Spinner label="Loading status" />}
         <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
           Created {formatDateTime(data.created_at)}
           {data.started_at && <> · started {formatDateTime(data.started_at)}</>}
@@ -410,13 +326,10 @@ export function ResearchTaskPage() {
         </p>
       </Card>
 
-      {data.error && (
-        <Alert kind={data.status === 'partial' ? 'info' : 'error'}>{data.error}</Alert>
-      )}
       {(data.status === 'completed' || data.status === 'partial') && <Results task={data} />}
 
       <div className="flex flex-wrap gap-2">
-        {done && data.status !== 'failed' && (
+        {(data.status === 'completed' || data.status === 'partial') && (
           <Link
             to={`/reports?task=${data.task_id}`}
             className="inline-flex items-center rounded-md bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"

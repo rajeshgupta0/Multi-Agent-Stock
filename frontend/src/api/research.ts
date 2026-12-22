@@ -1,5 +1,11 @@
 import { API_BASE_URL, api } from '@/api/client'
-import type { AnalysisPeriod, Exchange, ResearchTask } from '@/types/api'
+import type {
+  AnalysisPeriod,
+  Exchange,
+  ResearchTask,
+  SupervisorAgent,
+  TaskStatus,
+} from '@/types/api'
 
 export type AgentKey = 'fundamental' | 'technical' | 'news_sentiment' | 'risk'
 export type ThemeKey = 'financial_health' | 'price_trend_momentum' | 'news_events' | 'risk'
@@ -39,9 +45,6 @@ export interface AgentCoverage {
   error: string | null
   duration_ms: number | null
 }
-
-/** The Supervisor's short agent names (News is `news` here, `news_sentiment` in outputs). */
-export type SupervisorAgent = 'fundamental' | 'technical' | 'news' | 'risk'
 
 export interface ConflictSide {
   agent: SupervisorAgent
@@ -106,23 +109,25 @@ export interface ResearchAccepted {
   task_id: string
   status: string
   existing: boolean
+  status_url: string
   events_url: string
   task_url: string
 }
 
 export const TERMINAL_STATUSES = new Set(['completed', 'partial', 'failed'])
 export const researchTaskKey = (taskId: string) => ['research-task', taskId] as const
+export const researchStatusKey = (taskId: string) => ['research-status', taskId] as const
 
+/** One request starts the whole run; the Supervisor calls the agents, never the browser. */
 export function startResearch(body: {
   exchange: Exchange | string
   symbol: string
   period?: AnalysisPeriod
-  agents?: ('fundamental' | 'technical' | 'news' | 'risk')[]
 }) {
   return api.post<ResearchAccepted>('/research', {
-    ...body,
-    exchange: body.exchange.toUpperCase(),
-    symbol: body.symbol.toUpperCase(),
+    ticker: body.symbol.toUpperCase(),
+    market: body.exchange.toUpperCase(),
+    ...(body.period ? { analysis_period: body.period } : {}),
   })
 }
 
@@ -131,6 +136,9 @@ export const rerunResearch = (taskId: string) =>
 
 export const getResearchDetail = (taskId: string) =>
   api.get<ResearchTaskDetail>(`/research/${encodeURIComponent(taskId)}`)
+
+export const getResearchStatus = (taskId: string) =>
+  api.get<TaskStatus>(`/research/${encodeURIComponent(taskId)}/status`)
 
 export const getResearchSummary = (taskId: string) =>
   api.get<ReportSummary>(`/research/${encodeURIComponent(taskId)}/summary`)
