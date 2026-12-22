@@ -261,11 +261,144 @@ export interface CrossAgentConflict {
   note: string
 }
 
+export interface ScenarioDriver {
+  text: string
+  source_id: string
+  evidence: string
+}
+
 export interface Scenario {
   title: string
   description: string
   based_on: string[]
   method: 'llm' | 'template'
+  kind?: 'positive' | 'negative' | 'uncertain' | null
+  drivers?: ScenarioDriver[]
+  label?: string
+}
+
+export type VolatilityLabel = 'relatively high' | 'moderate' | 'relatively low'
+
+export interface HistoricalVolatility {
+  available: boolean
+  reason: string | null
+  period_start: string | null
+  period_end: string | null
+  n_returns: number
+  daily_std: number | null
+  annualised_hv: number | null
+  daily_std_simple: number | null
+  annualised_hv_simple: number | null
+  rolling_20d: number | null
+  rolling_60d: number | null
+  benchmark_symbol: string | null
+  benchmark_name: string | null
+  benchmark_hv: number | null
+  benchmark_reason: string | null
+  own_median_hv: number | null
+  own_median_reason: string | null
+  label: VolatilityLabel | null
+  label_basis: 'benchmark' | 'own_history' | null
+  label_reason: string
+  return_basis: string
+}
+
+export interface MaximumDrawdown {
+  available: boolean
+  reason: string | null
+  max_drawdown_pct: number | null
+  peak_date: string | null
+  peak_price: number | null
+  trough_date: string | null
+  trough_price: number | null
+  recovery_date: string | null
+  recovery_status: string | null
+  drawdown_duration_days: number | null
+  peak_to_trough_trading_days: number | null
+  current_drawdown_pct: number | null
+  downside_risk_level: 'high' | 'moderate' | 'low' | null
+  price_basis: string
+}
+
+export interface RiskEvidence {
+  metric: string
+  value: number | string | null
+  period: string | null
+  source: string | null
+  retrieved_at: string | null
+  url: string | null
+}
+
+export type RiskItemStatus = 'identified' | 'not_identified' | 'cannot_confirm'
+
+export interface FinancialRisk {
+  id: string
+  category: 'financial'
+  name: string
+  status: RiskItemStatus
+  severity: Severity | null
+  reason: string
+  evidence: RiskEvidence[]
+}
+
+export interface SectorRisk {
+  id: string
+  category: string
+  theme: string
+  status: 'supported_by_news' | 'general_sector_consideration'
+  note: string
+  articles: {
+    title: string
+    url: string
+    source_name: string | null
+    published_at: string | null
+    matched_on: string
+  }[]
+}
+
+export interface SectorRiskAssessment {
+  sector: string | null
+  matched_profile: string | null
+  available: boolean
+  reason: string | null
+  items: SectorRisk[]
+}
+
+export interface ConflictingFinding {
+  id: string
+  agents: ConflictEvidence['agent'][]
+  topic: string
+  finding_a: ConflictEvidence
+  finding_b: ConflictEvidence
+  type: 'divergent_signals' | 'contradiction'
+  why_it_matters: string
+  evidence: string[]
+  note: string
+}
+
+export interface InformationIssue {
+  id: string
+  kind: 'missing' | 'incomplete' | 'outdated' | 'unverifiable' | 'unavailable'
+  title: string
+  detail: string
+  evidence: string[]
+}
+
+export interface Uncertainty {
+  known: string[]
+  uncertain: string[]
+  missing: string[]
+  limitations: string[]
+}
+
+export interface OverallRisk {
+  level: 'low' | 'moderate' | 'high'
+  score: number
+  max_score: number
+  score_breakdown: { name: string; points: number; max_points: number; detail: string }[]
+  rule: string
+  summary: string
+  summary_method: 'llm' | 'template'
 }
 
 export interface DataConfidence {
@@ -306,6 +439,15 @@ export interface RiskOutput extends AgentOutputBase {
   agent_statuses: Record<string, string>
   benchmark: Record<string, string | null>
   methodology: { metric: string; formula: string; notes: string | null }[]
+  // Module 6 sections (optional: outputs stored before Module 6 do not have them)
+  historical_volatility?: HistoricalVolatility | null
+  maximum_drawdown?: MaximumDrawdown | null
+  financial_risks?: FinancialRisk[]
+  sector_risks?: SectorRiskAssessment | null
+  conflicting_findings?: ConflictingFinding[]
+  missing_or_outdated?: InformationIssue[]
+  uncertainty?: Uncertainty | null
+  overall_risk?: OverallRisk | null
 }
 
 export const riskKey = (exchange: string, symbol: string, period: Period) =>

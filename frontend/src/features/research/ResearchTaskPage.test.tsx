@@ -2,8 +2,8 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 
-import type { ResearchTaskDetail } from '@/api/research'
-import type { StageStatus } from '@/types/api'
+import type { ReportSummary, ResearchTaskDetail } from '@/api/research'
+import type { AgentStatusInfo, TaskStatus } from '@/types/api'
 import { json, mockFetch, tokens } from '@/test/mockFetch'
 import { renderRoute, resetStores } from '@/test/renderWithProviders'
 
@@ -30,13 +30,56 @@ const signedIn = {
   'GET /watchlist': json({ items: [] }),
 }
 
-function stage(
-  status: StageStatus,
-  duration_ms: number | null = null,
-  detail: string | null = null,
-) {
-  return { status, started_at: null, finished_at: null, duration_ms, detail }
+function agent(
+  name: AgentStatusInfo['name'],
+  status: AgentStatusInfo['status'],
+  over: Partial<AgentStatusInfo> = {},
+): AgentStatusInfo {
+  return {
+    name,
+    status,
+    retry_count: 0,
+    max_attempts: 3,
+    last_error_kind: null,
+    last_error_message: null,
+    started_at: null,
+    finished_at: null,
+    duration_ms: null,
+    detail: null,
+    ...over,
+  }
 }
+
+function live(over: Partial<TaskStatus> = {}): TaskStatus {
+  return {
+    task_id: 't-1',
+    overall_status: 'running',
+    current_step: 'understand_request',
+    agents: [
+      agent('fundamental', 'completed', { duration_ms: 1200 }),
+      agent('technical', 'completed', { duration_ms: 300 }),
+      agent('news', 'running'),
+      agent('risk', 'pending'),
+    ],
+    warnings: [],
+    error: null,
+    updated_at: '2026-12-01T10:00:05Z',
+    ...over,
+  }
+}
+
+const TIMED_OUT = { last_error_kind: 'transient', last_error_message: 'provider timeout' }
+const PARTIAL = live({
+  overall_status: 'partial',
+  current_step: null,
+  agents: [
+    agent('fundamental', 'completed', { duration_ms: 1200 }),
+    agent('technical', 'completed', { duration_ms: 300 }),
+    agent('news', 'unavailable', { ...TIMED_OUT, retry_count: 2 }),
+    agent('risk', 'completed', { duration_ms: 90, detail: 'news: unavailable' }),
+  ],
+  warnings: ['News analysis unavailable after 3 attempts: provider timeout'],
+})
 
 function task(overrides: Partial<ResearchTaskDetail> = {}): ResearchTaskDetail {
   return {
@@ -49,17 +92,6 @@ function task(overrides: Partial<ResearchTaskDetail> = {}): ResearchTaskDetail {
     error: null,
     created_at: '2026-12-01T10:00:00Z',
     security: SECURITY,
-    progress: {
-      seq: 3,
-      stages: {
-        data: stage('completed', 1200),
-        fundamental: stage('running'),
-        technical: stage('completed', 300),
-        news_sentiment: stage('pending'),
-        risk: stage('pending'),
-        synthesis: stage('pending'),
-      },
-    },
     coverage: null,
     agent_outputs: {},
     supervisor_output: null,
@@ -78,95 +110,88 @@ const COMPLETED = task({
     failed: ['news_sentiment'],
     ratio: 0.75,
   },
-  progress: {
-    seq: 9,
-    stages: {
-      data: stage('completed', 1200),
-      fundamental: stage('completed', 800),
-      technical: stage('completed', 300),
-      news_sentiment: stage('timeout', 120000, 'timed out after 120 s'),
-      risk: stage('partial', 90),
-      synthesis: stage('completed', 5),
-    },
+})
+
+const SUMMARY: ReportSummary = {
+  company: 'Infosys Limited',
+  executive_summary:
+    'Return on equity was 21.5%. These findings describe past data and are not predictions or advice.',
+  summary_method: 'template',
+  generated_at: '2026-12-01T10:01:00Z',
+  disclaimer: 'For research and educational purposes only. Not investment advice.',
+  warnings: ['News analysis unavailable after 3 attempts: timed out'],
+  coverage: {
+    agents: [
+      {
+        agent: 'fundamental',
+        requested: true,
+        status: 'completed',
+        error: null,
+        duration_ms: 800,
+      },
+      {
+        agent: 'news_sentiment',
+        requested: true,
+        status: 'unavailable',
+        error: 'timed out after 120 s',
+        duration_ms: null,
+      },
+    ],
+    succeeded: ['fundamental', 'technical', 'risk'],
+    failed: ['news_sentiment'],
+    ratio: 0.75,
   },
-  supervisor_output: {
-    company_name: 'Infosys Limited',
-    executive_summary:
-      'Return on equity was 21.5%. These findings describe past data and are not predictions or advice.',
-    summary_method: 'template',
-    generated_at: '2026-12-01T10:01:00Z',
-    disclaimer: 'For research and educational purposes only. Not investment advice.',
-    warnings: [],
-    coverage: {
-      agents: [
+  themes: [
+    {
+      theme: 'financial_health',
+      label: 'Financial Health',
+      available: true,
+      reason: null,
+      findings: [
         {
-          agent: 'fundamental',
-          requested: true,
-          status: 'completed',
-          error: null,
-          duration_ms: 800,
-        },
-        {
-          agent: 'news_sentiment',
-          requested: true,
-          status: 'timeout',
-          error: 'timed out after 120 s',
-          duration_ms: null,
+          id: 'fundamental:roe',
+          theme: 'financial_health',
+          title: 'Return on equity was 21.5%',
+          detail: 'ROE = 21.5%.',
+          direction: 'positive',
+          confidence: 'high',
+          agents: ['fundamental'],
+          merged_ids: ['fundamental:roe'],
+          evidence: [
+            { agent: 'fundamental', ref: 'roe', kind: 'metric', value: 21.5, unit: '%' },
+            {
+              agent: 'fundamental',
+              ref: 'https://fixture.test/INFY',
+              kind: 'url',
+              value: null,
+              unit: null,
+            },
+          ],
         },
       ],
-      succeeded: ['fundamental', 'technical', 'risk'],
-      failed: ['news_sentiment'],
-      ratio: 0.75,
     },
-    themes: [
-      {
-        theme: 'financial_health',
-        label: 'Financial Health',
-        available: true,
-        reason: null,
-        findings: [
-          {
-            id: 'fundamental:roe',
-            theme: 'financial_health',
-            title: 'Return on equity was 21.5%',
-            detail: 'ROE = 21.5%.',
-            direction: 'positive',
-            confidence: 'high',
-            agents: ['fundamental'],
-            merged_ids: ['fundamental:roe'],
-            evidence: [
-              { agent: 'fundamental', ref: 'roe', kind: 'metric', value: 21.5, unit: '%' },
-              {
-                agent: 'fundamental',
-                ref: 'https://fixture.test/INFY',
-                kind: 'url',
-                value: null,
-                unit: null,
-              },
-            ],
-          },
-        ],
-      },
-      {
-        theme: 'news_events',
-        label: 'News & Events',
-        available: false,
-        reason: 'news sentiment agent timeout: timed out after 120 s',
-        findings: [],
-      },
-    ],
-    cross_agent_conflicts: [
-      {
-        rule_id: 'trend_up_vs_profit_down',
-        title: 'Trend vs profit',
-        finding_a: { agent: 'technical', statement: 'Price trend is upward', metrics: {} },
-        finding_b: { agent: 'fundamental', statement: 'Net income declined', metrics: {} },
-        note: '',
-      },
-    ],
-    news_conflicts: [],
-  },
-})
+    {
+      theme: 'news_events',
+      label: 'News & Events',
+      available: false,
+      reason: 'timed out after 120 s',
+      findings: [],
+    },
+  ],
+  conflicts: [
+    {
+      id: 'trend_vs_profitability',
+      agents: ['technical', 'fundamental'],
+      topic: 'trend_vs_profitability',
+      finding_a: { agent: 'technical', statement: 'Price trend is upward', evidence: [] },
+      finding_b: { agent: 'fundamental', statement: 'Net income declined', evidence: [] },
+      other_findings: [],
+      type: 'divergent_signals',
+      needs_attention_because: 'They describe different things.',
+      severity: 'medium',
+    },
+  ],
+}
 
 /** Minimal EventSource stand-in: tests push named events into the latest instance. */
 class FakeEventSource {
@@ -197,50 +222,83 @@ afterEach(() => {
 })
 
 describe('research run page', () => {
-  it('loads the full results when the stream reports a terminal status', async () => {
-    // Regression: the final `progress` event flips the status to completed, which closed
-    // the stream before `done` arrived, so the page said "Completed" with no results.
+  it('follows the stream and loads the full results when it reports a final status', async () => {
     vi.stubGlobal('EventSource', FakeEventSource)
     let detailCalls = 0
     mockFetch({
       ...signedIn,
+      'GET /research/t-1/summary': json(SUMMARY),
+      'GET /research/t-1/status': json(live()),
       'GET /research/t-1': () => json(++detailCalls === 1 ? task() : COMPLETED),
       'POST /research/t-1/events-token': json({ token: 'evt', expires_in: 60 }),
     })
     renderRoute('/research/t-1')
-    await screen.findByRole('navigation', { name: 'Research progress' })
-    const source = await vi.waitFor(() => {
-      if (!FakeEventSource.last) throw new Error('no EventSource yet')
-      return FakeEventSource.last
-    })
+    const source = await vi.waitFor(
+      () => {
+        if (!FakeEventSource.last) throw new Error('no EventSource yet')
+        return FakeEventSource.last
+      },
+      { timeout: 5000 }, // three requests come first; the default 1 s is short on a busy machine
+    )
     expect(source.url).toContain('/research/t-1/events?token=evt')
 
-    source.emit('progress', { status: COMPLETED.status, progress: COMPLETED.progress })
-    // Let React re-render with the terminal status (and run effect cleanups) before `done`.
-    expect(await screen.findByText(/^(Completed|Partial)$/)).toBeInTheDocument()
-    source.emit('done', {})
+    source.emit('status', live({ current_step: 'risk_analysis', agents: PARTIAL.agents }))
+    expect(await screen.findByText('Analysing risk…')).toBeInTheDocument()
+    source.emit('status', PARTIAL)
+    source.emit('done', { overall_status: 'partial' })
     expect(await screen.findByTestId('executive-summary')).toHaveTextContent('21.5%')
     expect(source.closed).toBe(true)
-  })
+  }, 10_000)
 
-  it('shows the live progress stepper with per-agent status and duration', async () => {
-    mockFetch({ ...signedIn, 'GET /research/t-1': json(task()) })
+  it('polls /status when the stream fails, and stops once the run is final', async () => {
+    let statusCalls = 0
+    const { calls } = mockFetch({
+      ...signedIn, // no events-token route: the stream cannot open
+      'GET /research/t-1': () => json(statusCalls > 1 ? COMPLETED : task()),
+      'GET /research/t-1/status': () => json(++statusCalls > 1 ? PARTIAL : live()),
+      'GET /research/t-1/summary': json(SUMMARY),
+    })
     renderRoute('/research/t-1')
-    const progress = await screen.findByRole('navigation', { name: 'Research progress' })
-    expect(within(progress).getByTestId('stage-data')).toHaveTextContent('Done · 1.2 s')
-    expect(within(progress).getByTestId('stage-fundamental')).toHaveTextContent('Running…')
-    expect(within(progress).getByTestId('stage-technical')).toHaveTextContent('Done · 300 ms')
-    expect(within(progress).getByTestId('stage-synthesis')).toHaveTextContent('Waiting')
-    expect(screen.getByRole('list', { name: 'Run in parallel' })).toBeInTheDocument()
+    expect(
+      await screen.findByTestId('executive-summary', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 2300))
+    expect(calls.filter((c) => c.path === '/research/t-1/status')).toHaveLength(2)
+  }, 10_000)
+
+  it('shows one row per agent with its status', async () => {
+    mockFetch({
+      ...signedIn,
+      'GET /research/t-1': json(task()),
+      'GET /research/t-1/status': json(live()),
+    })
+    renderRoute('/research/t-1')
+    expect(await screen.findByTestId('agent-fundamental')).toHaveTextContent(
+      'Fundamental AnalysisCompleted1.2 s',
+    )
+    expect(screen.getByTestId('agent-technical')).toHaveTextContent('Completed300 ms')
+    expect(screen.getByTestId('agent-news')).toHaveTextContent('News AnalysisRunning')
+    expect(screen.getByTestId('agent-risk')).toHaveTextContent('Risk AnalysisPending')
+    expect(screen.queryByTestId('status-banner')).not.toBeInTheDocument()
     expect(screen.queryByTestId('executive-summary')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Re-run' })).toBeDisabled()
   })
 
   it('shows results: summary, coverage, themed findings with evidence, conflicts', async () => {
-    mockFetch({ ...signedIn, 'GET /research/t-1': json(COMPLETED) })
+    mockFetch({
+      ...signedIn,
+      'GET /research/t-1': json(COMPLETED),
+      'GET /research/t-1/status': json(PARTIAL),
+      'GET /research/t-1/summary': json(SUMMARY),
+    })
     renderRoute('/research/t-1')
     expect(await screen.findByTestId('executive-summary')).toHaveTextContent('21.5%')
-    expect(screen.getByTestId('stage-news_sentiment')).toHaveTextContent('Timed out')
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      'Partial. News Analysis unavailable: provider timeout after 3 attempts. Other results are shown.',
+    )
+    expect(screen.getByTestId('agent-news')).toHaveTextContent('Unavailableprovider timeout')
+    // finished, but with gaps: the row says so
+    expect(screen.getByTestId('agent-risk')).toHaveTextContent('Some data was missing')
     expect(screen.getByText('3 of 4 agents')).toBeInTheDocument()
 
     const finding = screen.getByTestId('themed-finding')
@@ -250,14 +308,17 @@ describe('research run page', () => {
     )
     const source = within(finding).getByRole('link', { name: 'Source (fixture.test)' })
     expect(source).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(screen.getByText(/Not available: news sentiment agent timeout/)).toBeInTheDocument()
+    expect(screen.getByTestId('unavailable')).toHaveTextContent(
+      'Not availabletimed out after 120 s',
+    )
 
-    const conflicts = screen.getByTestId('cross-conflicts')
-    expect(
-      within(conflicts)
-        .getAllByRole('columnheader')
-        .map((h) => h.textContent),
-    ).toEqual(['Finding A (agent)', 'Finding B (agent)'])
+    // both findings are shown side by side, with a type and no winner
+    const conflicts = screen.getByTestId('conflicts')
+    expect(within(conflicts).getByText('Divergent signals')).toBeInTheDocument()
+    expect(conflicts).toHaveTextContent('Why it needs attention: They describe different things.')
+    expect(conflicts).toHaveTextContent('Price trend is upward (Technical)')
+    expect(conflicts).toHaveTextContent('Net income declined (Fundamental)')
+    expect(screen.getByTestId('run-warnings')).toHaveTextContent('unavailable after 3 attempts')
     expect(
       within(screen.getByTestId('coverage')).getByRole('link', { name: 'News & Sentiment' }),
     ).toHaveAttribute('href', '/stock/NSE/INFY?tab=news')
@@ -270,10 +331,50 @@ describe('research run page', () => {
     )
   })
 
+  it('shows retries, failed attempts and skipped agents', async () => {
+    mockFetch({
+      ...signedIn,
+      'GET /research/t-1': json(task()),
+      'GET /research/t-1/status': json(
+        live({
+          agents: [
+            agent('fundamental', 'skipped'),
+            agent('technical', 'failed', TIMED_OUT),
+            agent('news', 'retrying', { ...TIMED_OUT, retry_count: 1 }),
+            agent('risk', 'pending'),
+          ],
+        }),
+      ),
+    })
+    renderRoute('/research/t-1')
+    const news = await screen.findByTestId('agent-news')
+    expect(news).toHaveTextContent('Retrying, attempt 2 of 3')
+    expect(news).toHaveTextContent('Previous attempt: provider timeout')
+    expect(screen.getByTestId('agent-technical')).toHaveTextContent('Failedprovider timeout')
+    expect(screen.getByTestId('agent-fundamental')).toHaveTextContent('Skippednot requested')
+  })
+
+  it('shows only the reason when the whole run failed', async () => {
+    const error = 'No agent produced results'
+    const { calls } = mockFetch({
+      ...signedIn,
+      'GET /research/t-1': json(task({ status: 'failed', error })),
+      'GET /research/t-1/status': json(
+        live({ overall_status: 'failed', current_step: null, error }),
+      ),
+    })
+    renderRoute('/research/t-1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed. No agent produced results')
+    expect(screen.queryByRole('link', { name: 'Open report' })).not.toBeInTheDocument()
+    expect(calls.some((c) => c.path.endsWith('/summary'))).toBe(false)
+  })
+
   it('re-runs a finished task and opens the new one', async () => {
     const { calls } = mockFetch({
       ...signedIn,
       'GET /research/t-1': json(COMPLETED),
+      'GET /research/t-1/status': json(PARTIAL),
+      'GET /research/t-1/summary': json(SUMMARY),
       'POST /research/t-1/rerun': json({
         task_id: 't-2',
         status: 'queued',
@@ -313,7 +414,12 @@ describe('start full research', () => {
       .setup()
       .click(await screen.findByRole('button', { name: 'Start full research' }))
     expect(await screen.findByRole('heading', { name: 'INFY research' })).toBeInTheDocument()
-    const post = calls.find((c) => c.path === '/research' && c.init?.method === 'POST')
-    expect(post?.init?.body).toBe(JSON.stringify({ exchange: 'NSE', symbol: 'INFY', period: '1Y' }))
+    // one request only: the page never calls an agent itself
+    const posts = calls.filter((c) => c.method === 'POST' && !c.path.startsWith('/auth'))
+    expect(posts.map((c) => c.path)).toEqual(['/research'])
+    const [post] = posts
+    expect(post?.init?.body).toBe(
+      JSON.stringify({ ticker: 'INFY', market: 'NSE', analysis_period: '1Y' }),
+    )
   })
 })

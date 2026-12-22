@@ -12,6 +12,7 @@ import { Button, Spinner } from '@/components/ui/Button'
 import { inputClass } from '@/components/ui/styles'
 import { EXCHANGE_LABEL, formatDateTime } from '@/lib/format'
 
+import { AgentMiniBadges } from './AgentStatusRows'
 import { StatusChip } from './StatusChip'
 
 const PAGE_SIZE = 20
@@ -111,7 +112,8 @@ export function ResearchHistoryPage() {
                     Period {task.analysis_period} · {formatDateTime(task.created_at)}
                   </p>
                 </Link>
-                <div className="flex shrink-0 items-center gap-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-3">
+                  {task.agent_status && <AgentMiniBadges status={task.agent_status} />}
                   {task.coverage && (
                     <span
                       className="text-xs text-slate-600 dark:text-slate-400"

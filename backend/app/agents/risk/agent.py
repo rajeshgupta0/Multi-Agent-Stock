@@ -15,12 +15,20 @@ import pandas as pd
 from app.agents.common.base import BaseAgent
 from app.agents.common.schemas import DataGap, Finding, MetricValue
 from app.agents.registry import register_agent
+from app.agents.risk import assessment as asm
 from app.agents.risk import qualitative as ql
 from app.agents.risk import risk_metrics as rm
-from app.agents.risk.scenarios import generate_scenarios
+from app.agents.risk.conflicts import conflicting_findings
+from app.agents.risk.data_checks import check_information
+from app.agents.risk.financial_risks import financial_risks
+from app.agents.risk.scenarios import build_drivers, generate_scenarios
 from app.agents.risk.schemas import (
+    CrossAgentConflict,
     DrawdownChart,
     DrawdownInfo,
+    Evidence,
+    HistoricalVolatility,
+    MaximumDrawdown,
     MethodologyEntry,
     ReturnHistogram,
     RiskConfig,
@@ -28,8 +36,9 @@ from app.agents.risk.schemas import (
     RiskInput,
     RiskOutput,
 )
+from app.agents.risk.sector_risks import assess_sector_risks
 from app.llm.client import LLMClient
-from app.llm.guardrails import narrate
+from app.llm.guardrails import extract_numbers, narrate
 from app.llm.prompts import load_prompt
 
 DISCLAIMER_SENTENCE = "These measures describe past behaviour and are not predictions."
@@ -101,6 +110,33 @@ def methodology(cfg: RiskConfig) -> list[MethodologyEntry]:
             formula="min simple return per day, Friday-ending week, calendar month",
         ),
         MethodologyEntry(metric="Down days", formula="share of daily returns < 0 x 100"),
+        MethodologyEntry(
+            metric="Volatility label",
+            formula=(
+                f"HV / reference: > {cfg.hv_high_ratio} relatively high, < {cfg.hv_low_ratio} "
+                "relatively low, else moderate"
+            ),
+            notes=(
+                "Reference = benchmark HV over the same dates; if unavailable, the median "
+                f"{cfg.hv_reference_window}-day rolling HV over the last {cfg.hv_reference_days} closes."
+            ),
+        ),
+        MethodologyEntry(
+            metric="Maximum drawdown %",
+            formula="((Trough - Previous Peak) / Previous Peak) x 100",
+            notes=(
+                f"Downside risk: below {cfg.mdd_high_pct:.0f}% high, below "
+                f"{cfg.mdd_moderate_pct:.0f}% moderate, else low."
+            ),
+        ),
+        MethodologyEntry(
+            metric="Overall risk level",
+            formula="volatility 0-2 + drawdown 0-2 + financial risks 0-4 + sector risks 0-2",
+            notes=(
+                f"high >= {cfg.overall_high_points}, moderate >= {cfg.overall_moderate_points}, "
+                "otherwise low."
+            ),
+        ),
     ]
 
 
@@ -165,6 +201,19 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
                 "20-day rolling volatility",
                 period="20d",
                 reason=f"needs 21 valid closes, has {n}",
+            )
+        )
+        roll20 = rm.rolling_volatility(close, 20) if n else pd.Series(dtype=float)
+        roll60 = rm.rolling_volatility(close, 60) if n else pd.Series(dtype=float)
+        hv60 = roll60.dropna()
+        metrics.append(
+            _m(
+                "hv_60",
+                float(hv60.iloc[-1]) if len(hv60) else None,
+                "% annualised",
+                "60-day rolling volatility",
+                period="60d",
+                reason=f"needs 61 valid closes, has {n}",
             )
         )
 
@@ -242,6 +291,7 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
 
         # ---- beta / correlation
         beta_res = None
+        bench_close: pd.Series | None = None
         bench_info: dict[str, str | None] = {
             "symbol": None,
             "name": None,
@@ -264,6 +314,7 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
                     index=[b.date for b in x.benchmark.bars],
                     dtype=float,
                 )
+                bench_close = bench
                 res, overlap = rm.beta_correlation(close, bench)
                 if res is not None and overlap >= cfg.min_overlap_returns:
                     beta_res = res
@@ -363,7 +414,19 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
         # ---- flags
         flags: list[RiskFlag] = []
         flags.extend(self._market_flags(cfg, vol, dd, beta_res))
-        flags.extend(ql.financial_flags(x.fundamental, cfg))
+        fin_risks = financial_risks(x.statements, x.fundamental, cfg)
+        flags.extend(
+            RiskFlag(
+                id=r.id,
+                category="financial",
+                severity=r.severity or "low",
+                title=r.name,
+                detail=r.reason,
+                evidence=[e.metric for e in r.evidence],
+            )
+            for r in fin_risks
+            if r.status == "identified"
+        )
         info = ql.information_flags(
             last_bar=dates[-1] if dates else None,
             as_of=x.as_of,
@@ -374,20 +437,23 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
             cfg=cfg,
         )
         flags.extend(info)
-        sector_name, themes = ql.sector_themes(x.sector, x.industry)
-        for i, theme in enumerate(themes):
+        sector = assess_sector_risks(x.sector, x.industry, x.news)
+        for item in sector.items:
+            supported = item.status == "supported_by_news"
             flags.append(
                 RiskFlag(
-                    id=f"sector_{i + 1}",
+                    id=item.id,
                     category="sector",
                     severity="low",
-                    title=f"{sector_name}: general consideration",
-                    detail=f"{theme} {ql.GENERAL_LABEL}",
-                    general=True,
+                    title=f"{sector.matched_profile}: {item.category}",
+                    detail=f"{item.theme} {item.note}",
+                    evidence=[a.url for a in item.articles],
+                    general=not supported,
                 )
             )
-        if not themes:
-            limitations.append("No general sector themes are configured for this company's sector.")
+        themes = [i.theme for i in sector.items]
+        if not sector.available:
+            limitations.append(f"Sector risks: {sector.reason}.")
         events = []
         if x.news is not None:
             for e in x.news.corporate_events:
@@ -413,10 +479,61 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
                         )
         flags.sort(key=lambda f: (SEVERITY_ORDER[f.severity], f.general, f.category))
 
-        conflicts = ql.cross_agent_conflicts(ql.signals(x.fundamental, x.technical, x.news), cfg)
-        scenarios, scen_warnings = await generate_scenarios(
-            self.llm, x.company_name, [f for f in flags if not f.general], conflicts, events[:5]
+        conflicting = conflicting_findings(x.fundamental, x.technical, x.news, cfg)
+        conflicts = [
+            CrossAgentConflict(
+                rule_id=c.id,
+                title=c.topic,
+                finding_a=Evidence(**c.finding_a.model_dump()),
+                finding_b=Evidence(**c.finding_b.model_dump()),
+            )
+            for c in conflicting
+        ]
+
+        # ---- Module 6 sections: volatility (A), drawdown (B), information (F)
+        hv_section = self._volatility_section(x, close, roll20, roll60, bench_close)
+        mdd_section = self._drawdown_section(cfg, close, dd, basis)
+        issues = check_information(
+            bar_dates=dates,
+            price_quality=x.price_quality_score,
+            analysis_period=x.analysis_period,
+            as_of=x.as_of,
+            statements=x.statements,
+            fundamental=x.fundamental,
+            technical=x.technical,
+            news=x.news,
+            agent_errors=x.agent_errors,
+            cfg=cfg,
         )
+        metrics.append(
+            _m(
+                "current_drawdown_pct",
+                mdd_section.current_drawdown_pct,
+                "%",
+                "(latest close - highest close in period) / highest close x 100",
+            )
+        )
+        metrics.append(
+            _m(
+                "benchmark_volatility_annualised",
+                hv_section.benchmark_hv,
+                "% annualised",
+                "benchmark std(log returns, ddof=1) x sqrt(252) x 100, same dates",
+                reason=hv_section.benchmark_reason or "benchmark not available",
+                status="unavailable",
+            )
+        )
+        drivers = build_drivers(
+            financial=fin_risks,
+            signals=ql.signals(x.fundamental, x.technical, x.news),
+            sector=sector,
+            drawdown=mdd_section,
+            volatility_label=hv_section.label,
+            conflicts=conflicting,
+            issues=issues,
+            cfg=cfg,
+        )
+        scenarios, scen_warnings = await generate_scenarios(self.llm, x.company_name, drivers)
 
         stale_prices = any(f.id in ("stale_prices", "no_prices") for f in info)
         stale_statements = (
@@ -443,6 +560,21 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
                 "Sector themes are general considerations for the sector, not findings about this company."
             )
 
+        overall = asm.overall_risk(hv_section, mdd_section, fin_risks, sector, cfg)
+        disagreements = (
+            sum(1 for a in x.news.articles if "model_disagreement" in a.flags) if x.news else 0
+        )
+        unc = asm.uncertainty(
+            vol=hv_section,
+            mdd=mdd_section,
+            financial=fin_risks,
+            sector=sector,
+            conflicts=conflicting,
+            issues=issues,
+            price_source=x.provenance[0].source if x.provenance else None,
+            model_disagreements=disagreements,
+            extra_limitations=limitations,
+        )
         gaps = [
             DataGap(field=m.name, reason=m.reason or m.status, impact=f"{m.name} not shown")
             for m in metrics
@@ -483,32 +615,139 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
             cross_agent_conflicts=conflicts,
             scenarios=scenarios,
             data_confidence=confidence,
-            limitations=limitations,
+            limitations=unc.limitations,
             sector_considerations=themes,
             agent_statuses=statuses,
             benchmark=bench_info,
             methodology=methodology(cfg),
             config=cfg,
             warnings=scen_warnings,
+            historical_volatility=hv_section,
+            maximum_drawdown=mdd_section,
+            financial_risks=fin_risks,
+            sector_risks=sector,
+            conflicting_findings=conflicting,
+            missing_or_outdated=issues,
+            uncertainty=unc,
+            overall_risk=overall,
         )
         if n == 0:
             output.error = "no valid closes"
 
+        summary_tpl = asm.summary_template(
+            overall, hv_section, mdd_section, fin_risks, sector, conflicting, DISCLAIMER_SENTENCE
+        )
         narration = await narrate(
             self.llm,
             system=load_prompt("risk"),
             user=(
-                "Explain these historical risk measures and flags in plain language (3-5 sentences). "
-                f"Mention the data confidence level. End with: '{DISCLAIMER_SENTENCE}' Data:\n"
-                + _payload(output)
+                "Explain the overall historical risk level in simple language (4-6 sentences). "
+                "Give the reason behind EVERY identified risk listed, using only the numbers "
+                "provided. Do not predict anything and give no advice. "
+                f"End with: '{DISCLAIMER_SENTENCE}' Data:\n" + _payload(output)
             ),
-            allowed_numbers=_allowed(output),
-            template_text=template_text(output),
+            allowed_numbers=[*_allowed(output), *(v for _r, v in extract_numbers(summary_tpl))],
+            template_text=summary_tpl,
         )
         output.summary_text = narration.text
+        overall.summary = narration.text
+        overall.summary_method = "llm" if narration.llm_used else "template"
         output.llm_used = narration.llm_used or any(s.method == "llm" for s in scenarios)
         output.warnings.extend(narration.warnings)
         return output
+
+    @staticmethod
+    def _volatility_section(
+        x: RiskInput,
+        close: pd.Series,
+        roll20: pd.Series,
+        roll60: pd.Series,
+        bench_close: pd.Series | None,
+    ) -> HistoricalVolatility:
+        cfg = x.config
+        stats = rm.volatility_stats(close) if len(close) > 2 else None
+        own, own_reason = (
+            rm.own_median_hv(close, cfg.hv_reference_window, cfg.hv_reference_days)
+            if len(close)
+            else (None, "no closes")
+        )
+        bench_hv: float | None = None
+        bench_reason: str | None = x.benchmark_unavailable_reason or "benchmark not available"
+        if x.benchmark is not None and x.benchmark.currency != x.currency:
+            bench_reason = f"benchmark currency {x.benchmark.currency} differs from {x.currency}"
+        elif bench_close is not None:
+            bench_hv, used = rm.aligned_benchmark_hv(close, bench_close)
+            bench_reason = (
+                None if bench_hv is not None else f"only {used} common dates with the benchmark"
+            )
+        hv = stats.annualised_log if stats else None
+        label, basis, why = rm.volatility_label(
+            hv, bench_hv, own, cfg.hv_high_ratio, cfg.hv_low_ratio
+        )
+
+        def series(s: pd.Series) -> list[float | None]:
+            return [None if math.isnan(v) else round(float(v), 6) for v in s.tolist()]
+
+        return HistoricalVolatility(
+            available=stats is not None,
+            reason=None if stats else f"needs 3 valid closes, has {len(close)}",
+            period_start=stats.period_start if stats else None,
+            period_end=stats.period_end if stats else None,
+            n_returns=stats.n_returns if stats else 0,
+            daily_std=_num(stats.daily_std_log, 10) if stats else None,
+            annualised_hv=_num(hv, 10),
+            daily_std_simple=_num(stats.daily_std_simple, 10) if stats else None,
+            annualised_hv_simple=_num(stats.annualised_simple, 10) if stats else None,
+            rolling_20d=_num(float(roll20.dropna().iloc[-1]), 10) if roll20.notna().any() else None,
+            rolling_60d=_num(float(roll60.dropna().iloc[-1]), 10) if roll60.notna().any() else None,
+            rolling_dates=list(close.index),
+            rolling_20d_series=series(roll20),
+            rolling_60d_series=series(roll60),
+            benchmark_symbol=x.benchmark.symbol if x.benchmark else None,
+            benchmark_name=x.benchmark.name if x.benchmark else None,
+            benchmark_hv=_num(bench_hv, 10),
+            benchmark_reason=bench_reason,
+            own_median_hv=_num(own, 10),
+            own_median_reason=own_reason,
+            label=label,  # type: ignore[arg-type]
+            label_basis=basis,  # type: ignore[arg-type]
+            label_reason=why,
+        )
+
+    @staticmethod
+    def _drawdown_section(
+        cfg: RiskConfig, close: pd.Series, dd: rm.Drawdown | None, basis: str
+    ) -> MaximumDrawdown:
+        if dd is None:
+            return MaximumDrawdown(
+                available=False, reason="needs at least 2 valid closes", price_basis=basis
+            )
+        pct = rm.mdd_pct(dd.peak_value, dd.trough_value)
+        if dd.max_drawdown == 0:
+            status, end = "no drawdown", None
+        elif dd.recovery_date is not None:
+            status, end = "recovered", dd.recovery_date
+        else:
+            status, end = "not recovered within the period", close.index[-1]
+        return MaximumDrawdown(
+            available=True,
+            max_drawdown_pct=_num(pct, 10),
+            peak_date=dd.peak_date,
+            peak_price=_num(dd.peak_value, 10),
+            trough_date=dd.trough_date,
+            trough_price=_num(dd.trough_value, 10),
+            recovery_date=dd.recovery_date,
+            recovery_status=status,  # type: ignore[arg-type]
+            drawdown_duration_days=(end - dd.peak_date).days if end is not None else 0,
+            peak_to_trough_trading_days=dd.peak_to_trough_days,
+            current_drawdown_pct=_num(rm.current_drawdown_pct(close), 10),
+            underwater_dates=list(close.index),
+            underwater_pct=[round(float(v) * 100, 6) for v in dd.underwater.tolist()],
+            downside_risk_level=rm.downside_risk_level(  # type: ignore[arg-type]
+                pct, cfg.mdd_high_pct, cfg.mdd_moderate_pct
+            ),
+            price_basis=basis,
+        )
 
     @staticmethod
     def _market_flags(
@@ -603,6 +842,33 @@ def _payload(o: RiskOutput) -> str:
             ][:10],
             "conflicts": [c.title for c in o.cross_agent_conflicts],
             "data_confidence": o.data_confidence.level if o.data_confidence else None,
+            "volatility_label": (
+                {
+                    "label": o.historical_volatility.label,
+                    "reason": o.historical_volatility.label_reason,
+                }
+                if o.historical_volatility
+                else None
+            ),
+            "identified_financial_risks": [
+                {"name": r.name, "severity": r.severity, "reason": r.reason}
+                for r in o.financial_risks
+                if r.status == "identified"
+            ],
+            "sector_risks_with_news": [
+                s.theme
+                for s in (o.sector_risks.items if o.sector_risks else [])
+                if s.status == "supported_by_news"
+            ],
+            "overall_risk": (
+                {
+                    "level": o.overall_risk.level,
+                    "score": o.overall_risk.score,
+                    "max_score": o.overall_risk.max_score,
+                }
+                if o.overall_risk
+                else None
+            ),
         },
         default=str,
         ensure_ascii=False,

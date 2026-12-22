@@ -356,6 +356,17 @@
           "title": "Periods",
           "type": "array"
         },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Provenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "reason": {
           "anyOf": [
             {

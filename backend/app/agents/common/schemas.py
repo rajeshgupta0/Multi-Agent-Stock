@@ -7,11 +7,16 @@ findings explain those numbers; they never introduce new ones (see app.llm.guard
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.markets import Exchange
+
+if TYPE_CHECKING:  # concrete outputs import this module; resolved in app.agents.common.runtime
+    from app.agents.fundamental.schemas import FundamentalOutput
+    from app.agents.news_sentiment.schemas import NewsSentimentOutput
+    from app.agents.technical.schemas import TechnicalOutput
 
 DISCLAIMER = "For research and educational purposes only. Not investment advice."
 
@@ -94,3 +99,36 @@ class AgentOutputBase(BaseModel):
 
     def metric(self, name: str) -> MetricValue | None:
         return next((m for m in self.metrics if m.name == name), None)
+
+
+# ---------------------------------------------------------------------------------------------
+# Common envelope for running an agent on its own (app/agents/<agent>/runner.py) or from the
+# Supervisor. Every runner has the same shape: `run_<agent>_agent(req) -> <Agent>Output`
+# (Risk also takes the upstream outputs).
+
+Market = Literal["NSE", "BSE", "NYSE", "NASDAQ"]
+
+
+class AgentRequest(BaseModel):
+    """What the caller asks for. The runner resolves it to a listed security and builds the
+    agent's own input from validated stored/provider data."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    company_name: str  # display name as the user saw it (the listing decides the security)
+    ticker: str = Field(pattern=r"^[A-Za-z0-9.&-]{1,20}$")
+    market: Market
+    analysis_period: AnalysisPeriod = "1Y"
+    user_id: str
+    task_id: str | None = None
+
+
+class UpstreamOutputs(BaseModel):
+    """Outputs of the three analysis agents handed to the Risk agent. `None` means the agent was
+    unavailable (failed, timed out or not requested); Risk reports that gap, it never fills it."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=False)
+
+    fundamental: FundamentalOutput | None = None
+    technical: TechnicalOutput | None = None
+    news: NewsSentimentOutput | None = None

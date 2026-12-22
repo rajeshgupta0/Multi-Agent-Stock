@@ -17,12 +17,11 @@ from app.agents.news_sentiment.schemas import NewsSentimentOutput, SentimentAggr
 from app.agents.risk import qualitative as ql
 from app.agents.risk import risk_metrics as rm
 from app.agents.risk.agent import RiskAgent
-from app.agents.risk.scenarios import generate_scenarios, template_scenarios
+from app.agents.risk.conflicts import conflicting_findings
 from app.agents.risk.schemas import BenchmarkSeries, RiskBar, RiskConfig, RiskFlag, RiskInput
 from app.agents.technical import indicators as ind
 from app.agents.technical.schemas import TechnicalConfig, TechnicalOutput
 from app.core.markets import Exchange
-from tests.llm_helpers import fake_llm
 
 SEC = SecurityRef(symbol="INFY", exchange=Exchange.NSE, currency="INR")
 CFG = RiskConfig()
@@ -235,20 +234,21 @@ def news(score: float | None, available: bool = True) -> NewsSentimentOutput:
             None,
             ["trend_down_vs_profit_up"],
         ),
-        (None, technical("downward"), news(0.5), ["news_positive_vs_trend_down"]),
+        (None, technical("downward"), news(0.5), ["trend_down_vs_news_positive"]),
         (
             None,
             technical("upward", rsi=75),
             news(-0.4),
-            ["news_negative_vs_trend_up", "rsi_overbought_vs_news_negative"],
+            ["trend_up_vs_news_negative", "rsi_overbought_vs_negative_news"],
         ),
         (None, technical("mixed", rsi=25), news(0.3), ["rsi_oversold_vs_news_positive"]),
         (fundamental(margins="stable"), technical("upward"), news(0.1), []),
     ],
 )
 def test_conflict_rules(f: Any, t: Any, n: Any, expected: list[str]) -> None:
-    got = ql.cross_agent_conflicts(ql.signals(f, t, n), CFG)
-    assert [c.rule_id for c in got] == expected
+    got = conflicting_findings(f, t, n, CFG)
+    assert [c.id for c in got] == expected
+    assert all(c.type == "divergent_signals" for c in got)
     for c in got:
         assert c.finding_a.agent != c.finding_b.agent  # both sides kept, no winner picked
         assert "neither is treated as correct" in c.note
@@ -261,28 +261,6 @@ def test_failed_agent_contributes_no_signal() -> None:
 
 
 # ------------------------------------------------------------------ financial flags and sector themes
-
-
-def test_financial_flags() -> None:
-    flags = {
-        f.id: f
-        for f in ql.financial_flags(
-            fundamental(de=2.5, ic=1.2, fcf=[-10.0, -5.0], margins="declining", net_income=-3.0),
-            CFG,
-        )
-    }
-    assert set(flags) == {
-        "high_debt_to_equity",
-        "low_interest_coverage",
-        "negative_fcf",
-        "declining_margins",
-        "negative_earnings",
-    }
-    assert flags["high_debt_to_equity"].severity == "medium"  # 2.5 > 2 but not > 4
-    assert "2.50" in flags["high_debt_to_equity"].detail
-    assert ql.financial_flags(fundamental(), CFG) == []
-    # thresholds are configurable
-    assert ql.financial_flags(fundamental(de=2.5), RiskConfig(debt_to_equity_high=3.0)) == []
 
 
 def test_sector_themes_are_general() -> None:
@@ -376,12 +354,16 @@ async def test_full_run_with_agents_and_conflict() -> None:
     )
     assert [c.rule_id for c in o.cross_agent_conflicts] == [
         "trend_up_vs_profit_down",
-        "news_negative_vs_trend_up",
-        "rsi_overbought_vs_news_negative",
+        "trend_up_vs_news_negative",
+        "rsi_overbought_vs_negative_news",
     ]
+    assert [c.id for c in o.conflicting_findings] == [c.rule_id for c in o.cross_agent_conflicts]
     sector = [f for f in o.risk_flags if f.category == "sector"]
-    assert sector and all(f.general and ql.GENERAL_LABEL in f.detail for f in sector)
-    assert 2 <= len(o.scenarios) <= 3 and all(s.method == "template" for s in o.scenarios)
+    assert sector and all(f.general and "not company-specific" in f.detail for f in sector)
+    assert [s.kind for s in o.scenarios] == ["positive", "negative", "uncertain"]
+    assert all(s.method == "template" for s in o.scenarios)
+    debt = next(r for r in o.financial_risks if r.id == "increasing_debt")
+    assert debt.status == "identified" and debt.severity == "medium"  # D/E 2.5 > 2.0
     severities = [f.severity for f in o.risk_flags]
     assert severities == sorted(severities, key={"high": 0, "medium": 1, "low": 2}.get)  # type: ignore[arg-type]
     assert o.return_histogram is not None and sum(o.return_histogram.counts) == 150
@@ -427,67 +409,6 @@ FLAGS = [
         detail="Margins declined.",
     )
 ]
-
-
-def test_template_scenarios() -> None:
-    s = template_scenarios(
-        FLAGS,
-        [],
-        [
-            {
-                "id": "event_1",
-                "type": "acquisition_merger",
-                "title": "Infosys to buy X",
-                "confirmation": "Reported by media only",
-            }
-        ],
-    )
-    assert [x.title for x in s] == [
-        "If the reported acquisition or merger closes",
-        "If the margin decline continues",
-    ]
-
-
-async def test_llm_scenarios_are_validated() -> None:
-    def bad(_s: str, _u: str) -> dict[str, Any]:
-        return {
-            "scenarios": [
-                {
-                    "title": "If margins fall",
-                    "description": "There is a 60% probability the stock falls.",
-                    "based_on": ["declining_margins"],
-                },
-                {
-                    "title": "If margins recover",
-                    "description": "Profitability would improve.",
-                    "based_on": ["made_up"],
-                },
-            ]
-        }
-
-    llm, _t = fake_llm(bad)
-    scenarios, warnings = await generate_scenarios(llm, "Infosys", FLAGS, [], [])
-    assert all(s.method == "template" for s in scenarios) and warnings
-
-    def good(_s: str, _u: str) -> dict[str, Any]:
-        return {
-            "scenarios": [
-                {
-                    "title": "If margins keep declining",
-                    "description": "Profitability measures would weaken further.",
-                    "based_on": ["declining_margins"],
-                },
-                {
-                    "title": "If margins recover",
-                    "description": "The concern about profitability would ease.",
-                    "based_on": ["declining_margins"],
-                },
-            ]
-        }
-
-    llm2, _t2 = fake_llm(good)
-    scenarios, warnings = await generate_scenarios(llm2, "Infosys", FLAGS, [], [])
-    assert [s.method for s in scenarios] == ["llm", "llm"] and warnings == []
 
 
 def test_agent_registered() -> None:

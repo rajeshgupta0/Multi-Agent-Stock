@@ -154,7 +154,10 @@ class ResearchTask(Base):
     agent_outputs: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+    # ConsolidatedResearch (app/supervisor/consolidate.py): the only input of the report module.
     supervisor_output: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # ReportSummary (app/reports/summary.py), written on first use by the report module.
+    report_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # References to the stored rows the run used (price range, statement ids, article ids).
     data_snapshot_ids: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")

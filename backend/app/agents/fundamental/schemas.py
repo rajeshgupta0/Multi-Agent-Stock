@@ -47,6 +47,7 @@ class StatementSet(BaseModel):
     reason: str | None = None
     reported_currency: str | None = None
     periods: list[StatementPeriodData] = Field(default_factory=list)
+    provenance: Provenance | None = None  # where this statement set came from (Module 2)
 
 
 class FxConversion(BaseModel):

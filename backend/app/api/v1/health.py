@@ -7,7 +7,6 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import __version__
-from app.agents.supervisor.queue import TaskQueue, get_task_queue
 from app.api.v1.deps import get_current_user
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
@@ -17,6 +16,7 @@ from app.models.user import User
 from app.models.user_data import ResearchTask
 from app.providers.circuit import all_breakers
 from app.providers.registry import ProviderRegistry, get_provider_registry
+from app.supervisor.queue import TaskQueue, get_task_queue
 
 router = APIRouter(tags=["health"])
 logger = structlog.get_logger(__name__)

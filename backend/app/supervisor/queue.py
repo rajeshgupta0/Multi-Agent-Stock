@@ -24,7 +24,7 @@ from app.llm.client import get_llm_client
 from app.providers.news.registry import get_news_sources
 from app.providers.registry import get_provider_registry
 
-from .orchestrator import ResearchDeps, run_research
+from .service import ResearchDeps, run_research
 
 logger = structlog.get_logger("app.research")
 

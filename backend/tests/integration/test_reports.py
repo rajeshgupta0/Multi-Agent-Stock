@@ -57,12 +57,8 @@ async def test_html_md_json_reports_are_generated_and_cached(
     raw = await client.get(url, params={"format": "json"}, headers=headers)
     doc: dict[str, Any] = json.loads(raw.text)
     assert {"report", "outputs"} <= set(doc)
-    assert set(doc["outputs"]["agent_outputs"]) == {
-        "fundamental",
-        "technical",
-        "news_sentiment",
-        "risk",
-    }
+    assert set(doc["outputs"]) == {"consolidated_research", "summary"}
+    assert doc["outputs"]["consolidated_research"]["overall_status"] == "completed"
 
     again = await client.get(url, headers=headers)
     assert again.content == html.content  # served from the cache

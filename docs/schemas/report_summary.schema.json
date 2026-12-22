@@ -1,0 +1,481 @@
+{
+  "$defs": {
+    "AgentCoverage": {
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "requested": {
+          "title": "Requested",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "partial",
+            "unavailable",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "requested",
+        "status"
+      ],
+      "title": "AgentCoverage",
+      "type": "object"
+    },
+    "Coverage": {
+      "properties": {
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/AgentCoverage"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "failed": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed",
+          "type": "array"
+        },
+        "ratio": {
+          "title": "Ratio",
+          "type": "number"
+        },
+        "succeeded": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Succeeded",
+          "type": "array"
+        }
+      },
+      "required": [
+        "agents",
+        "succeeded",
+        "failed",
+        "ratio"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "EvidenceLink": {
+      "description": "One piece of evidence: a metric of an agent (with its stored value) or a source URL.",
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "metric",
+            "url",
+            "text"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "agent",
+        "ref",
+        "kind"
+      ],
+      "title": "EvidenceLink",
+      "type": "object"
+    },
+    "FindingSide": {
+      "properties": {
+        "agent": {
+          "enum": [
+            "fundamental",
+            "technical",
+            "news",
+            "risk"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "statement"
+      ],
+      "title": "FindingSide",
+      "type": "object"
+    },
+    "ResearchConflict": {
+      "properties": {
+        "agents": {
+          "items": {
+            "enum": [
+              "fundamental",
+              "technical",
+              "news",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "finding_a": {
+          "$ref": "#/$defs/FindingSide"
+        },
+        "finding_b": {
+          "$ref": "#/$defs/FindingSide"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "needs_attention_because": {
+          "title": "Needs Attention Because",
+          "type": "string"
+        },
+        "other_findings": {
+          "items": {
+            "$ref": "#/$defs/FindingSide"
+          },
+          "title": "Other Findings",
+          "type": "array"
+        },
+        "reported_by": {
+          "items": {
+            "enum": [
+              "supervisor",
+              "risk",
+              "news"
+            ],
+            "type": "string"
+          },
+          "title": "Reported By",
+          "type": "array"
+        },
+        "severity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "divergent_signals",
+            "contradiction",
+            "data_conflict"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agents",
+        "topic",
+        "finding_a",
+        "finding_b",
+        "type",
+        "needs_attention_because",
+        "severity",
+        "reported_by"
+      ],
+      "title": "ResearchConflict",
+      "type": "object"
+    },
+    "ThemeGroup": {
+      "properties": {
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/ThemedFinding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "theme": {
+          "enum": [
+            "financial_health",
+            "price_trend_momentum",
+            "news_events",
+            "risk"
+          ],
+          "title": "Theme",
+          "type": "string"
+        }
+      },
+      "required": [
+        "theme",
+        "label"
+      ],
+      "title": "ThemeGroup",
+      "type": "object"
+    },
+    "ThemedFinding": {
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral",
+            "mixed"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceLink"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "merged_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Merged Ids",
+          "type": "array"
+        },
+        "theme": {
+          "enum": [
+            "financial_health",
+            "price_trend_momentum",
+            "news_events",
+            "risk"
+          ],
+          "title": "Theme",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "theme",
+        "title",
+        "detail",
+        "direction",
+        "confidence",
+        "agents"
+      ],
+      "title": "ThemedFinding",
+      "type": "object"
+    },
+    "UnavailableSection": {
+      "properties": {
+        "agent": {
+          "enum": [
+            "fundamental",
+            "technical",
+            "news",
+            "risk"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "reason"
+      ],
+      "title": "UnavailableSection",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "company": {
+      "title": "Company",
+      "type": "string"
+    },
+    "conflicts": {
+      "items": {
+        "$ref": "#/$defs/ResearchConflict"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "coverage": {
+      "$ref": "#/$defs/Coverage"
+    },
+    "disclaimer": {
+      "default": "For research and educational purposes only. Not investment advice.",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "executive_summary": {
+      "title": "Executive Summary",
+      "type": "string"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "summary_method": {
+      "default": "template",
+      "enum": [
+        "llm",
+        "template"
+      ],
+      "title": "Summary Method",
+      "type": "string"
+    },
+    "themes": {
+      "items": {
+        "$ref": "#/$defs/ThemeGroup"
+      },
+      "title": "Themes",
+      "type": "array"
+    },
+    "unavailable_sections": {
+      "items": {
+        "$ref": "#/$defs/UnavailableSection"
+      },
+      "title": "Unavailable Sections",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "company",
+    "executive_summary",
+    "coverage",
+    "generated_at"
+  ],
+  "title": "ReportSummary",
+  "type": "object"
+}

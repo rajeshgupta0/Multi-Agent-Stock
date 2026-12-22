@@ -1,5 +1,33 @@
 {
   "$defs": {
+    "AgentErrorEntry": {
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "attempt": {
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "message",
+        "attempt",
+        "at"
+      ],
+      "title": "AgentErrorEntry",
+      "type": "object"
+    },
     "ArticleOut": {
       "properties": {
         "cluster_id": {
@@ -344,6 +372,97 @@
       "title": "ChartMarker",
       "type": "object"
     },
+    "CompanyProfileInfo": {
+      "properties": {
+        "country": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Country"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Industry"
+        },
+        "retrieved_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retrieved At"
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sector"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "website": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Website"
+        }
+      },
+      "title": "CompanyProfileInfo",
+      "type": "object"
+    },
     "ConfidenceComponent": {
       "properties": {
         "detail": {
@@ -416,6 +535,113 @@
         "method"
       ],
       "title": "Conflict",
+      "type": "object"
+    },
+    "ConflictFinding": {
+      "properties": {
+        "agent": {
+          "enum": [
+            "fundamental",
+            "technical",
+            "news_sentiment",
+            "risk"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "statement"
+      ],
+      "title": "ConflictFinding",
+      "type": "object"
+    },
+    "ConflictingFinding": {
+      "properties": {
+        "agents": {
+          "items": {
+            "enum": [
+              "fundamental",
+              "technical",
+              "news_sentiment",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "finding_a": {
+          "$ref": "#/$defs/ConflictFinding"
+        },
+        "finding_b": {
+          "$ref": "#/$defs/ConflictFinding"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "note": {
+          "default": "Both findings are kept; neither is treated as correct.",
+          "title": "Note",
+          "type": "string"
+        },
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "divergent_signals",
+            "contradiction"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "why_it_matters": {
+          "title": "Why It Matters",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agents",
+        "topic",
+        "finding_a",
+        "finding_b",
+        "type",
+        "why_it_matters"
+      ],
+      "title": "ConflictingFinding",
       "type": "object"
     },
     "CorporateEvent": {
@@ -989,6 +1215,69 @@
       "title": "Exchange",
       "type": "string"
     },
+    "FinancialRisk": {
+      "properties": {
+        "category": {
+          "const": "financial",
+          "default": "financial",
+          "title": "Category",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/RiskEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Severity"
+        },
+        "status": {
+          "enum": [
+            "identified",
+            "not_identified",
+            "cannot_confirm"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "status",
+        "reason"
+      ],
+      "title": "FinancialRisk",
+      "type": "object"
+    },
     "FinbertScores": {
       "properties": {
         "label": {
@@ -1064,6 +1353,37 @@
         "confidence"
       ],
       "title": "Finding",
+      "type": "object"
+    },
+    "FindingSide": {
+      "properties": {
+        "agent": {
+          "enum": [
+            "fundamental",
+            "technical",
+            "news",
+            "risk"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "statement"
+      ],
+      "title": "FindingSide",
       "type": "object"
     },
     "FundamentalOutput": {
@@ -1260,6 +1580,286 @@
       "title": "FxConversion",
       "type": "object"
     },
+    "HistoricalVolatility": {
+      "description": "A. Main figure: annualised HV of daily LOG returns. Simple-return figures are shown\nalongside (the return distribution, VaR and beta use simple returns).",
+      "properties": {
+        "annualised_hv": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Annualised Hv"
+        },
+        "annualised_hv_simple": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Annualised Hv Simple"
+        },
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "benchmark_hv": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Benchmark Hv"
+        },
+        "benchmark_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Benchmark Name"
+        },
+        "benchmark_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Benchmark Reason"
+        },
+        "benchmark_symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Benchmark Symbol"
+        },
+        "daily_std": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Daily Std"
+        },
+        "daily_std_simple": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Daily Std Simple"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "relatively high",
+                "moderate",
+                "relatively low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "label_basis": {
+          "anyOf": [
+            {
+              "enum": [
+                "benchmark",
+                "own_history"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Basis"
+        },
+        "label_reason": {
+          "title": "Label Reason",
+          "type": "string"
+        },
+        "n_returns": {
+          "default": 0,
+          "title": "N Returns",
+          "type": "integer"
+        },
+        "own_median_hv": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Median Hv"
+        },
+        "own_median_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Median Reason"
+        },
+        "period_end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period End"
+        },
+        "period_start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period Start"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "return_basis": {
+          "default": "log returns for annualised_hv; simple returns for *_simple",
+          "title": "Return Basis",
+          "type": "string"
+        },
+        "rolling_20d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rolling 20D"
+        },
+        "rolling_20d_series": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Rolling 20D Series",
+          "type": "array"
+        },
+        "rolling_60d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rolling 60D"
+        },
+        "rolling_60d_series": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Rolling 60D Series",
+          "type": "array"
+        },
+        "rolling_dates": {
+          "items": {
+            "format": "date",
+            "type": "string"
+          },
+          "title": "Rolling Dates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "available",
+        "label_reason"
+      ],
+      "title": "HistoricalVolatility",
+      "type": "object"
+    },
     "HistoryPoint": {
       "properties": {
         "period_end": {
@@ -1345,6 +1945,239 @@
         "direction"
       ],
       "title": "HistoryRow",
+      "type": "object"
+    },
+    "InformationIssue": {
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "missing",
+            "incomplete",
+            "outdated",
+            "unverifiable",
+            "unavailable"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "detail"
+      ],
+      "title": "InformationIssue",
+      "type": "object"
+    },
+    "MaximumDrawdown": {
+      "description": "B. MDD % = ((Trough - Previous Peak) / Previous Peak) x 100 on the running peak.",
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "current_drawdown_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Drawdown Pct"
+        },
+        "downside_risk_level": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "moderate",
+                "low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Downside Risk Level"
+        },
+        "drawdown_duration_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Drawdown Duration Days"
+        },
+        "max_drawdown_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Drawdown Pct"
+        },
+        "peak_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Peak Date"
+        },
+        "peak_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Peak Price"
+        },
+        "peak_to_trough_trading_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Peak To Trough Trading Days"
+        },
+        "price_basis": {
+          "default": "close",
+          "title": "Price Basis",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "recovery_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recovery Date"
+        },
+        "recovery_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "recovered",
+                "not recovered within the period",
+                "no drawdown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recovery Status"
+        },
+        "trough_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trough Date"
+        },
+        "trough_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trough Price"
+        },
+        "underwater_dates": {
+          "items": {
+            "format": "date",
+            "type": "string"
+          },
+          "title": "Underwater Dates",
+          "type": "array"
+        },
+        "underwater_pct": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Underwater Pct",
+          "type": "array"
+        }
+      },
+      "required": [
+        "available"
+      ],
+      "title": "MaximumDrawdown",
       "type": "object"
     },
     "MetricValue": {
@@ -1626,6 +2459,61 @@
       "title": "NewsSentimentOutput",
       "type": "object"
     },
+    "OverallRisk": {
+      "properties": {
+        "level": {
+          "enum": [
+            "low",
+            "moderate",
+            "high"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "max_score": {
+          "title": "Max Score",
+          "type": "integer"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        },
+        "score_breakdown": {
+          "items": {
+            "$ref": "#/$defs/ScoreComponent"
+          },
+          "title": "Score Breakdown",
+          "type": "array"
+        },
+        "summary": {
+          "default": "",
+          "title": "Summary",
+          "type": "string"
+        },
+        "summary_method": {
+          "default": "template",
+          "enum": [
+            "llm",
+            "template"
+          ],
+          "title": "Summary Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "score",
+        "max_score",
+        "score_breakdown",
+        "rule"
+      ],
+      "title": "OverallRisk",
+      "type": "object"
+    },
     "PeerComparison": {
       "properties": {
         "company": {
@@ -1788,6 +2676,91 @@
       "title": "Provenance",
       "type": "object"
     },
+    "ResearchConflict": {
+      "properties": {
+        "agents": {
+          "items": {
+            "enum": [
+              "fundamental",
+              "technical",
+              "news",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "finding_a": {
+          "$ref": "#/$defs/FindingSide"
+        },
+        "finding_b": {
+          "$ref": "#/$defs/FindingSide"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "needs_attention_because": {
+          "title": "Needs Attention Because",
+          "type": "string"
+        },
+        "other_findings": {
+          "items": {
+            "$ref": "#/$defs/FindingSide"
+          },
+          "title": "Other Findings",
+          "type": "array"
+        },
+        "reported_by": {
+          "items": {
+            "enum": [
+              "supervisor",
+              "risk",
+              "news"
+            ],
+            "type": "string"
+          },
+          "title": "Reported By",
+          "type": "array"
+        },
+        "severity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "divergent_signals",
+            "contradiction",
+            "data_conflict"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agents",
+        "topic",
+        "finding_a",
+        "finding_b",
+        "type",
+        "needs_attention_because",
+        "severity",
+        "reported_by"
+      ],
+      "title": "ResearchConflict",
+      "type": "object"
+    },
     "ReturnHistogram": {
       "properties": {
         "bin_edges": {
@@ -1871,10 +2844,49 @@
           "title": "Histogram Bins",
           "type": "integer"
         },
+        "hv_high_ratio": {
+          "default": 1.25,
+          "exclusiveMinimum": 1,
+          "title": "Hv High Ratio",
+          "type": "number"
+        },
+        "hv_low_ratio": {
+          "default": 0.75,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Hv Low Ratio",
+          "type": "number"
+        },
+        "hv_reference_days": {
+          "default": 252,
+          "maximum": 756,
+          "minimum": 60,
+          "title": "Hv Reference Days",
+          "type": "integer"
+        },
+        "hv_reference_window": {
+          "default": 20,
+          "maximum": 126,
+          "minimum": 5,
+          "title": "Hv Reference Window",
+          "type": "integer"
+        },
         "interest_coverage_low": {
           "default": 1.5,
           "exclusiveMinimum": 0,
           "title": "Interest Coverage Low",
+          "type": "number"
+        },
+        "mdd_high_pct": {
+          "default": -30.0,
+          "exclusiveMaximum": 0,
+          "title": "Mdd High Pct",
+          "type": "number"
+        },
+        "mdd_moderate_pct": {
+          "default": -15.0,
+          "exclusiveMaximum": 0,
+          "title": "Mdd Moderate Pct",
           "type": "number"
         },
         "min_overlap_returns": {
@@ -1882,6 +2894,13 @@
           "maximum": 500,
           "minimum": 20,
           "title": "Min Overlap Returns",
+          "type": "integer"
+        },
+        "min_price_quality": {
+          "default": 80,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Min Price Quality",
           "type": "integer"
         },
         "min_returns_var": {
@@ -1912,6 +2931,32 @@
           "title": "News Positive Threshold",
           "type": "number"
         },
+        "news_recent_days": {
+          "default": 30,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "News Recent Days",
+          "type": "integer"
+        },
+        "overall_high_points": {
+          "default": 6,
+          "minimum": 1,
+          "title": "Overall High Points",
+          "type": "integer"
+        },
+        "overall_moderate_points": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Overall Moderate Points",
+          "type": "integer"
+        },
+        "price_gap_trading_days": {
+          "default": 5,
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Price Gap Trading Days",
+          "type": "integer"
+        },
         "stale_price_trading_days": {
           "default": 3,
           "maximum": 30,
@@ -1941,6 +2986,83 @@
         }
       },
       "title": "RiskConfig",
+      "type": "object"
+    },
+    "RiskEvidence": {
+      "properties": {
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "retrieved_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retrieved At"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "metric",
+        "value"
+      ],
+      "title": "RiskEvidence",
       "type": "object"
     },
     "RiskFlag": {
@@ -2054,6 +3176,13 @@
           ],
           "default": null
         },
+        "conflicting_findings": {
+          "items": {
+            "$ref": "#/$defs/ConflictingFinding"
+          },
+          "title": "Conflicting Findings",
+          "type": "array"
+        },
         "cross_agent_conflicts": {
           "items": {
             "$ref": "#/$defs/CrossAgentConflict"
@@ -2130,6 +3259,13 @@
           "default": null,
           "title": "Error"
         },
+        "financial_risks": {
+          "items": {
+            "$ref": "#/$defs/FinancialRisk"
+          },
+          "title": "Financial Risks",
+          "type": "array"
+        },
         "findings": {
           "items": {
             "$ref": "#/$defs/Finding"
@@ -2141,6 +3277,17 @@
           "format": "date-time",
           "title": "Generated At",
           "type": "string"
+        },
+        "historical_volatility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoricalVolatility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "inputs_summary": {
           "additionalProperties": true,
@@ -2159,6 +3306,17 @@
           "title": "Llm Used",
           "type": "boolean"
         },
+        "maximum_drawdown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MaximumDrawdown"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "methodology": {
           "items": {
             "$ref": "#/$defs/app__agents__risk__schemas__MethodologyEntry"
@@ -2172,6 +3330,24 @@
           },
           "title": "Metrics",
           "type": "array"
+        },
+        "missing_or_outdated": {
+          "items": {
+            "$ref": "#/$defs/InformationIssue"
+          },
+          "title": "Missing Or Outdated",
+          "type": "array"
+        },
+        "overall_risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverallRisk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "provenance": {
           "items": {
@@ -2212,6 +3388,17 @@
           "title": "Sector Considerations",
           "type": "array"
         },
+        "sector_risks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SectorRiskAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "security": {
           "$ref": "#/$defs/SecurityRef"
         },
@@ -2229,6 +3416,17 @@
           "default": "",
           "title": "Summary Text",
           "type": "string"
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uncertainty"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "warnings": {
           "items": {
@@ -2260,6 +3458,35 @@
           "title": "Description",
           "type": "string"
         },
+        "drivers": {
+          "items": {
+            "$ref": "#/$defs/ScenarioDriver"
+          },
+          "title": "Drivers",
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "negative",
+                "uncertain"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "label": {
+          "default": "Hypothetical scenario, not a forecast.",
+          "title": "Label",
+          "type": "string"
+        },
         "method": {
           "default": "template",
           "enum": [
@@ -2279,6 +3506,212 @@
         "description"
       ],
       "title": "Scenario",
+      "type": "object"
+    },
+    "ScenarioDriver": {
+      "properties": {
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "source_id",
+        "evidence"
+      ],
+      "title": "ScenarioDriver",
+      "type": "object"
+    },
+    "ScoreComponent": {
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "max_points": {
+          "title": "Max Points",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "points": {
+          "title": "Points",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "points",
+        "max_points",
+        "detail"
+      ],
+      "title": "ScoreComponent",
+      "type": "object"
+    },
+    "SectorArticle": {
+      "properties": {
+        "matched_on": {
+          "title": "Matched On",
+          "type": "string"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published At"
+        },
+        "source_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Name"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "url",
+        "matched_on"
+      ],
+      "title": "SectorArticle",
+      "type": "object"
+    },
+    "SectorRisk": {
+      "properties": {
+        "articles": {
+          "items": {
+            "$ref": "#/$defs/SectorArticle"
+          },
+          "title": "Articles",
+          "type": "array"
+        },
+        "category": {
+          "enum": [
+            "regulation changes",
+            "competition",
+            "customer demand",
+            "economic conditions",
+            "technology change"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "supported_by_news",
+            "general_sector_consideration"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "theme": {
+          "title": "Theme",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "theme",
+        "status",
+        "note"
+      ],
+      "title": "SectorRisk",
+      "type": "object"
+    },
+    "SectorRiskAssessment": {
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SectorRisk"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "matched_profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matched Profile"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sector"
+        }
+      },
+      "required": [
+        "sector",
+        "available"
+      ],
+      "title": "SectorRiskAssessment",
       "type": "object"
     },
     "SecurityRef": {
@@ -2364,6 +3797,63 @@
         "score_explanation"
       ],
       "title": "SentimentAggregate",
+      "type": "object"
+    },
+    "SourceRecord": {
+      "properties": {
+        "as_of_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of Date"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        },
+        "used_by": {
+          "items": {
+            "enum": [
+              "fundamental",
+              "technical",
+              "news",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "title": "Used By",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "retrieved_at"
+      ],
+      "title": "SourceRecord",
       "type": "object"
     },
     "TechnicalConfig": {
@@ -2676,6 +4166,64 @@
       "title": "TimelinePoint",
       "type": "object"
     },
+    "UnavailableSection": {
+      "properties": {
+        "agent": {
+          "enum": [
+            "fundamental",
+            "technical",
+            "news",
+            "risk"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "reason"
+      ],
+      "title": "UnavailableSection",
+      "type": "object"
+    },
+    "Uncertainty": {
+      "properties": {
+        "known": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Known",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "uncertain": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uncertain",
+          "type": "array"
+        }
+      },
+      "title": "Uncertainty",
+      "type": "object"
+    },
     "ValueBySource": {
       "properties": {
         "source": {
@@ -2766,30 +4314,94 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
     "agent_errors": {
       "additionalProperties": {
-        "type": "string"
+        "items": {
+          "$ref": "#/$defs/AgentErrorEntry"
+        },
+        "type": "array"
+      },
+      "propertyNames": {
+        "enum": [
+          "fundamental",
+          "technical",
+          "news",
+          "risk"
+        ]
       },
       "title": "Agent Errors",
       "type": "object"
     },
+    "agent_status": {
+      "additionalProperties": {
+        "enum": [
+          "pending",
+          "running",
+          "completed",
+          "retrying",
+          "failed",
+          "unavailable",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "propertyNames": {
+        "enum": [
+          "fundamental",
+          "technical",
+          "news",
+          "risk"
+        ]
+      },
+      "title": "Agent Status",
+      "type": "object"
+    },
     "analysis_period": {
-      "default": "1Y",
-      "enum": [
-        "1M",
-        "3M",
-        "6M",
-        "1Y",
-        "3Y",
-        "5Y"
-      ],
       "title": "Analysis Period",
       "type": "string"
     },
-    "company_name": {
-      "title": "Company Name",
+    "company": {
+      "title": "Company",
+      "type": "string"
+    },
+    "company_profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CompanyProfileInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "conflicts": {
+      "items": {
+        "$ref": "#/$defs/ResearchConflict"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Currency"
+    },
+    "data_snapshot": {
+      "additionalProperties": true,
+      "title": "Data Snapshot",
+      "type": "object"
+    },
+    "disclaimer": {
+      "default": "For research and educational purposes only. Not investment advice.",
+      "title": "Disclaimer",
       "type": "string"
     },
     "fundamental": {
@@ -2803,6 +4415,15 @@
       ],
       "default": null
     },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "market": {
+      "title": "Market",
+      "type": "string"
+    },
     "news": {
       "anyOf": [
         {
@@ -2814,18 +4435,48 @@
       ],
       "default": null
     },
-    "requested_agents": {
+    "overall_status": {
+      "enum": [
+        "completed",
+        "partial",
+        "failed"
+      ],
+      "title": "Overall Status",
+      "type": "string"
+    },
+    "provenance": {
       "items": {
+        "$ref": "#/$defs/SourceRecord"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "retry_count": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "propertyNames": {
         "enum": [
           "fundamental",
           "technical",
-          "news_sentiment",
+          "news",
           "risk"
-        ],
-        "type": "string"
+        ]
       },
-      "title": "Requested Agents",
-      "type": "array"
+      "title": "Retry Count",
+      "type": "object"
     },
     "risk": {
       "anyOf": [
@@ -2838,8 +4489,9 @@
       ],
       "default": null
     },
-    "security": {
-      "$ref": "#/$defs/SecurityRef"
+    "task_id": {
+      "title": "Task Id",
+      "type": "string"
     },
     "technical": {
       "anyOf": [
@@ -2851,12 +4503,36 @@
         }
       ],
       "default": null
+    },
+    "ticker": {
+      "title": "Ticker",
+      "type": "string"
+    },
+    "unavailable_sections": {
+      "items": {
+        "$ref": "#/$defs/UnavailableSection"
+      },
+      "title": "Unavailable Sections",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
     }
   },
   "required": [
-    "security",
-    "company_name"
+    "task_id",
+    "company",
+    "ticker",
+    "market",
+    "currency",
+    "analysis_period",
+    "generated_at",
+    "overall_status"
   ],
-  "title": "SupervisorInput",
+  "title": "ConsolidatedResearch",
   "type": "object"
 }

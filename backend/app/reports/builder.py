@@ -1,4 +1,7 @@
-"""Build a Report from a finished research task's stored outputs (no new numbers)."""
+"""Build a Report from a task's ConsolidatedResearch and its summary (no new numbers).
+
+ConsolidatedResearch is the only source of content; the other arguments are cover-page facts
+about the task itself (who asked, when)."""
 
 from __future__ import annotations
 
@@ -10,8 +13,9 @@ from app.agents.common.schemas import DISCLAIMER, AgentOutputBase, MetricValue
 from app.agents.fundamental.schemas import FundamentalOutput
 from app.agents.news_sentiment.schemas import NewsSentimentOutput
 from app.agents.risk.schemas import RiskOutput
-from app.agents.supervisor.schemas import SupervisorOutput
 from app.agents.technical.schemas import TechnicalOutput
+from app.supervisor.consolidate import ConsolidatedResearch
+from app.supervisor.progress import AGENT_STAGE
 
 from .model import (
     Cell,
@@ -25,13 +29,14 @@ from .model import (
     Table,
     Text,
 )
+from .summary import ReportSummary
 
 AGENT_LABEL = {
     "fundamental": "Fundamental",
     "technical": "Technical",
     "news_sentiment": "News & Sentiment",
     "risk": "Risk",
-    "supervisor": "Supervisor",
+    "news": "News & Sentiment",  # the Supervisor's short name
 }
 NA = "Not available"
 CURRENCIES = {"INR", "USD"}
@@ -104,11 +109,30 @@ def gaps_notes(out: AgentOutputBase) -> list[str]:
     return notes
 
 
-def unavailable(section_id: str, title: str, agent: str, reason: str) -> Section:
-    return Section(
-        id=section_id,
-        title=title,
-        paragraphs=[f"{AGENT_LABEL[agent]} analysis is not available: {reason}."],
+def unavailable(section_id: str, title: str, reason: str) -> Section:
+    return Section(id=section_id, title=title, paragraphs=[f"Not available: {reason}"])
+
+
+def conflicts_table(doc: ConsolidatedResearch) -> Table:
+    def side(agent: str, statement: str) -> str:
+        return f"{statement} ({AGENT_LABEL.get(agent, agent)})"
+
+    return Table(
+        title="Conflicting findings (both sides kept, not resolved)",
+        columns=["Type", "Finding A (agent)", "Finding B (agent)", "Why it needs attention"],
+        rows=[
+            [
+                Text(text=c.type.replace("_", " ")),
+                Text(text=side(c.finding_a.agent, c.finding_a.statement)),
+                Text(
+                    text="; ".join(
+                        side(x.agent, x.statement) for x in (c.finding_b, *c.other_findings)
+                    )
+                ),
+                Text(text=c.needs_attention_because),
+            ]
+            for c in doc.conflicts
+        ],
     )
 
 
@@ -304,24 +328,6 @@ def risk_section(out: RiskOutput, charts: ChartRenderer | None) -> Section:
                 ],
             )
         )
-    if out.cross_agent_conflicts:
-        s.tables.append(
-            Table(
-                title="Cross-agent conflicts (not resolved)",
-                columns=["Finding A (agent)", "Finding B (agent)"],
-                rows=[
-                    [
-                        Text(
-                            text=f"{c.finding_a.statement} ({AGENT_LABEL.get(c.finding_a.agent, c.finding_a.agent)})"
-                        ),
-                        Text(
-                            text=f"{c.finding_b.statement} ({AGENT_LABEL.get(c.finding_b.agent, c.finding_b.agent)})"
-                        ),
-                    ]
-                    for c in out.cross_agent_conflicts
-                ],
-            )
-        )
     for sc in out.scenarios:
         s.bullets.append(Text(text=f"Scenario — {sc.title}: {sc.description}"))
     if out.data_confidence:
@@ -365,33 +371,17 @@ def risk_section(out: RiskOutput, charts: ChartRenderer | None) -> Section:
 # ------------------------------------------------------------------ report
 
 
-def _sources(outputs: dict[str, AgentOutputBase]) -> list[SourceEntry]:
-    entries: dict[tuple[str, str | None], SourceEntry] = {}
-    for agent, out in outputs.items():
-        for p in out.provenance:
-            key = (p.source, p.source_url)
-            e = entries.get(key)
-            if e is None:
-                e = entries[key] = SourceEntry(
-                    name=p.source,
-                    url=p.source_url,
-                    retrieved_at=p.retrieved_at,
-                    as_of=p.as_of_date.isoformat() if p.as_of_date else None,
-                )
-            if agent not in e.used_by:
-                e.used_by.append(agent)
-        if isinstance(out, NewsSentimentOutput):
-            for a in out.articles:
-                key = (a.source_name or a.provider, a.url)
-                if key not in entries:
-                    entries[key] = SourceEntry(
-                        name=a.source_name or a.provider,
-                        url=a.url,
-                        retrieved_at=a.retrieved_at,
-                        as_of=a.published_at.date().isoformat() if a.published_at else None,
-                        used_by=["news_sentiment"],
-                    )
-    return list(entries.values())
+def _sources(doc: ConsolidatedResearch) -> list[SourceEntry]:
+    return [
+        SourceEntry(
+            name=p.source,
+            url=p.source_url,
+            retrieved_at=p.retrieved_at,
+            as_of=p.as_of_date.isoformat() if p.as_of_date else None,
+            used_by=[AGENT_STAGE[a] for a in p.used_by],
+        )
+        for p in doc.provenance
+    ]
 
 
 def _methodology(outputs: dict[str, AgentOutputBase]) -> list[MethodEntry]:
@@ -421,68 +411,48 @@ def _methodology(outputs: dict[str, AgentOutputBase]) -> list[MethodEntry]:
     return rows
 
 
-def parse_outputs(stored: dict[str, Any]) -> dict[str, AgentOutputBase]:
-    models: dict[str, type[AgentOutputBase]] = {
-        "fundamental": FundamentalOutput,
-        "technical": TechnicalOutput,
-        "news_sentiment": NewsSentimentOutput,
-        "risk": RiskOutput,
-    }
-    return {k: models[k].model_validate(v) for k, v in stored.items() if k in models}
+def _summary_section(doc: ConsolidatedResearch, summary: ReportSummary) -> Section:
+    ex = Section(id="summary", title="Executive Summary", paragraphs=[summary.executive_summary])
+    ex.tables.append(
+        Table(
+            title="Agent coverage",
+            columns=["Agent", "Status", "Note"],
+            rows=[
+                [
+                    Text(text=AGENT_LABEL[a.agent]),
+                    Text(text=a.status),
+                    Text(text=f"{NA}: {a.error}" if a.error else ""),
+                ]
+                for a in summary.coverage.agents
+            ],
+        )
+    )
+    if doc.conflicts:
+        ex.tables.append(conflicts_table(doc))
+    for g in summary.themes:
+        for f in g.findings:
+            ex.bullets.append(Text(text=f"{g.label}: {f.title}"))
+        if not g.available:
+            ex.notes.append(f"{g.label} — {NA}: {g.reason}")
+    ex.notes += summary.warnings
+    return ex
 
 
 def build_report(
     *,
-    task_id: str,
-    company: str,
-    symbol: str,
-    exchange: str,
-    currency: str,
-    analysis_period: str,
-    status: str,
+    research: ConsolidatedResearch,
+    summary: ReportSummary,
     created_at: datetime,
     completed_at: datetime | None,
     prepared_for: str,
-    profile: dict[str, str | None],
-    agent_outputs: dict[str, Any],
-    supervisor_output: dict[str, Any] | None,
-    data_snapshot: dict[str, Any],
     charts: ChartRenderer | None = None,
     now: datetime | None = None,
 ) -> Report:
-    outputs = parse_outputs(agent_outputs)
-    sup = SupervisorOutput.model_validate(supervisor_output) if supervisor_output else None
-    sections: list[Section] = []
-
-    # Executive summary
-    ex = Section(id="summary", title="Executive Summary")
-    if sup:
-        ex.paragraphs.append(sup.executive_summary)
-        if sup.coverage:
-            ex.tables.append(
-                Table(
-                    title="Agent coverage",
-                    columns=["Agent", "Status", "Note"],
-                    rows=[
-                        [
-                            Text(text=AGENT_LABEL[a.agent]),
-                            Text(text=a.status),
-                            Text(text=a.error or ""),
-                        ]
-                        for a in sup.coverage.agents
-                        if a.requested
-                    ],
-                )
-            )
-        for g in sup.themes:
-            for f in g.findings:
-                ex.bullets.append(Text(text=f"{g.label}: {f.title}"))
-            if not g.available:
-                ex.notes.append(f"{g.label}: {g.reason}")
-        ex.notes += sup.warnings
-    else:
-        ex.paragraphs.append("No synthesis is available for this task.")
-    sections.append(ex)
+    outputs: dict[str, AgentOutputBase] = {AGENT_STAGE[a]: o for a, o in research.outputs().items()}
+    company, symbol, exchange = research.company, research.ticker, research.market
+    currency = research.currency or NA
+    profile = research.company_profile
+    sections: list[Section] = [_summary_section(research, summary)]
 
     # Company profile (text fields only; numbers appear only where an agent stored them)
     prof = Section(id="profile", title="Company Profile")
@@ -492,63 +462,49 @@ def build_report(
         [Text(text="Currency"), Text(text=currency)],
     ]
     for key in ("sector", "industry", "country"):
-        rows.append([Text(text=key.capitalize()), Text(text=profile.get(key) or NA)])
-    website = profile.get("website")
+        value = getattr(profile, key) if profile else None
+        rows.append([Text(text=key.capitalize()), Text(text=value or NA)])
+    website = profile.website if profile else None
     rows.append([Text(text="Website"), Text(text=website or NA, href=website)])
     prof.tables.append(Table(columns=["Field", "Value"], rows=rows))
-    if profile.get("description"):
-        prof.paragraphs.append(profile["description"] or "")
-    if profile.get("source"):
-        prof.notes.append(
-            f"Profile source: {profile['source']}, retrieved {profile.get('retrieved_at') or NA}."
-        )
+    if profile and profile.description:
+        prof.paragraphs.append(profile.description)
+    if profile and profile.source:
+        at = profile.retrieved_at.isoformat() if profile.retrieved_at else NA
+        prof.notes.append(f"Profile source: {profile.source}, retrieved {at}.")
     sections.append(prof)
 
-    fo = outputs.get("fundamental")
-    sections.append(
-        fundamental_section(fo)  # type: ignore[arg-type]
-        if fo
+    r = research.risk
+    sections += [
+        fundamental_section(research.fundamental)
+        if research.fundamental
         else unavailable(
-            "fundamental", "Fundamental Analysis", "fundamental", "the agent did not run or failed"
-        )
-    )
-    t = outputs.get("technical")
-    sections.append(
-        technical_section(t, charts)  # type: ignore[arg-type]
-        if t
+            "fundamental", "Fundamental Analysis", research.unavailable_reason("fundamental")
+        ),
+        technical_section(research.technical, charts)
+        if research.technical
         else unavailable(
-            "technical", "Technical Analysis", "technical", "the agent did not run or failed"
-        )
-    )
-    n = outputs.get("news_sentiment")
-    sections.append(
-        news_section(n)  # type: ignore[arg-type]
-        if n
-        else unavailable(
-            "news", "News & Sentiment", "news_sentiment", "the agent did not run or failed"
-        )
-    )
-    r = outputs.get("risk")
-    sections.append(
-        risk_section(r, charts)  # type: ignore[arg-type]
+            "technical", "Technical Analysis", research.unavailable_reason("technical")
+        ),
+        news_section(research.news)
+        if research.news
+        else unavailable("news", "News & Sentiment", research.unavailable_reason("news")),
+        risk_section(r, charts)
         if r
-        else unavailable("risk", "Risk Assessment", "risk", "the agent did not run or failed")
-    )
+        else unavailable("risk", "Risk Assessment", research.unavailable_reason("risk")),
+    ]
 
     # Data quality & limitations
     dq = Section(id="quality", title="Data Quality & Limitations")
-    if sup and sup.coverage and sup.coverage.failed:
-        dq.notes.append(
-            "Agents without results: "
-            + ", ".join(AGENT_LABEL[a] for a in sup.coverage.failed)
-            + "."
-        )
+    dq.notes += [
+        f"{AGENT_LABEL[u.agent]} — {NA}: {u.reason}" for u in research.unavailable_sections
+    ]
     for agent, out in outputs.items():
         for gap in out.data_gaps:
             dq.bullets.append(
                 Text(text=f"{AGENT_LABEL[agent]} — {gap.field}: {gap.reason} ({gap.impact})")
             )
-    if isinstance(r, RiskOutput):
+    if r:
         dq.notes += r.limitations
     dq.notes.append(
         "All values describe historical data as retrieved at the times listed under Sources. "
@@ -563,18 +519,18 @@ def build_report(
             symbol=symbol,
             exchange=exchange,
             currency=currency,
-            analysis_period=analysis_period,
-            status=status,
+            analysis_period=research.analysis_period,
+            status=research.overall_status,
             generated_at=now or datetime.now(UTC),
             task_created_at=created_at,
             task_completed_at=completed_at,
             prepared_for=prepared_for,
-            task_id=task_id,
+            task_id=research.task_id,
         ),
         sections=sections,
-        sources=_sources(outputs),
+        sources=_sources(research),
         methodology=_methodology(outputs),
-        data_snapshot=data_snapshot,
+        data_snapshot=research.data_snapshot,
         disclaimer=DISCLAIMER,
     )
     return report

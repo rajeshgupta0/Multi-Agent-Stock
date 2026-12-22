@@ -291,6 +291,7 @@ async def run_risk(
         fundamental=fundamental,
         technical=technical,
         news=news_out,
+        statements=company,
         agent_errors=errors,
         as_of=now.date(),
         config=body.config or RiskConfig(),

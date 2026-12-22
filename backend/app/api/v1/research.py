@@ -15,12 +15,9 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.supervisor.orchestrator import TERMINAL
-from app.agents.supervisor.queue import TaskQueue, get_task_queue
 from app.api.v1.deps import _bearer, get_current_user, research_limited
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.core.markets import Exchange
 from app.core.security import (
     InvalidTokenError,
     create_stream_token,
@@ -36,15 +33,18 @@ from app.schemas.research import (
     ResearchAccepted,
     ResearchCreate,
     ResearchTaskDetail,
+    TaskStatusOut,
 )
 from app.services import research_service, search_service, user_data_service
 from app.services.auth_service import get_user_by_id
+from app.supervisor.progress import TERMINAL
+from app.supervisor.queue import TaskQueue, get_task_queue
 
 router = APIRouter(prefix="/research", tags=["research"])
 
 POLL_SECONDS = 0.5
 HEARTBEAT_SECONDS = 15.0
-MAX_STREAM_SECONDS = 15 * 60
+MAX_STREAM_SECONDS = 20 * 60
 
 
 def _accepted(task: ResearchTask, created: bool) -> ResearchAccepted:
@@ -53,6 +53,7 @@ def _accepted(task: ResearchTask, created: bool) -> ResearchAccepted:
         task_id=task.task_id,
         status=task.status,
         existing=not created,
+        status_url=f"{base}/status",
         events_url=f"{base}/events",
         task_url=base,
     )
@@ -66,15 +67,15 @@ async def start_research(
     db: AsyncSession = Depends(get_db),
     queue: TaskQueue = Depends(get_task_queue),
 ) -> ResearchAccepted:
-    security = await search_service.get_security(db, body.symbol, Exchange(body.exchange))
+    security = await search_service.get_security(db, body.ticker, body.market)
     if security is None:
         raise AppError(
             404,
             "SECURITY_NOT_FOUND",
-            f"No listed security {body.symbol.upper()} found on {body.exchange.value}",
+            f"No listed security {body.ticker} found on {body.market.value}",
         )
     period = (
-        body.period
+        body.analysis_period
         or (await user_data_service.get_or_create_preferences(db, user.user_id)).analysis_period
     )
     task, created = await research_service.create_task(
@@ -83,6 +84,18 @@ async def start_research(
     if created:
         await queue.submit(task.task_id, background)
     return _accepted(task, created)
+
+
+@router.get("/{task_id}/status", response_model=TaskStatusOut)
+async def get_status(
+    task_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> TaskStatusOut:
+    snapshot = await research_service.status_snapshot(db, user.user_id, task_id)
+    if snapshot is None:
+        raise AppError(404, "NOT_FOUND", "Research task not found")
+    return TaskStatusOut.model_validate(snapshot[1])
 
 
 @router.get("/{task_id}", response_model=ResearchTaskDetail)
@@ -168,30 +181,30 @@ async def task_events(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> StreamingResponse:
-    """Server-Sent Events: `progress` on every change, `done` at a terminal status."""
+    """Server-Sent Events: `status` (the same object as /status) on every change, then `done`."""
     user = await _stream_user(task_id, token, credentials, db, settings)
-    first = await research_service.progress_snapshot(db, user.user_id, task_id)
+    user_id = user.user_id
+    first = await research_service.status_snapshot(db, user_id, task_id)
     if first is None:
         raise AppError(404, "NOT_FOUND", "Research task not found")
-    user_id = user.user_id
 
     async def stream() -> AsyncIterator[str]:
-        last_seq = -1
+        last: tuple[int, str] | None = None
         idle = 0.0
         waited = 0.0
-        snapshot: tuple[str, dict[str, object], str | None] | None = first
+        snapshot: tuple[int, dict[str, object]] | None = first
         yield "retry: 2000\n\n"
         while True:
             if snapshot is None:  # deleted meanwhile
-                yield _sse("done", {"status": "deleted", "error": None})
+                yield _sse("done", {"overall_status": "deleted"})
                 return
-            state, progress, error = snapshot
-            seq = int(progress.get("seq", 0))  # type: ignore[call-overload]
-            if seq != last_seq:
-                last_seq, idle = seq, 0.0
-                yield _sse("progress", {"status": state, "progress": progress}, seq)
-            if state in TERMINAL:
-                yield _sse("done", {"status": state, "error": error}, seq)
+            seq, raw = snapshot
+            view = TaskStatusOut.model_validate(raw)
+            if (seq, view.overall_status) != last:
+                last, idle = (seq, view.overall_status), 0.0
+                yield _sse("status", view.model_dump(mode="json"), seq)
+            if view.overall_status in TERMINAL:
+                yield _sse("done", {"overall_status": view.overall_status}, seq)
                 return
             if waited >= MAX_STREAM_SECONDS or await request.is_disconnected():
                 return
@@ -202,10 +215,27 @@ async def task_events(
                 idle = 0.0
                 yield ": keep-alive\n\n"
             await db.commit()  # end the read transaction; the next poll sees new commits
-            snapshot = await research_service.progress_snapshot(db, user_id, task_id)
+            snapshot = await research_service.status_snapshot(db, user_id, task_id)
 
     return StreamingResponse(
         stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ------------------------------------------------------------------ Module 7 document paths
+
+# POST /api/research and GET /api/research/{task_id}/status: the same handlers, so the same
+# authentication, ownership check and rate limit.
+compat_router = APIRouter(prefix="/api/research", tags=["research (Module 7 aliases)"])
+compat_router.add_api_route(
+    "",
+    start_research,
+    methods=["POST"],
+    response_model=ResearchAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+compat_router.add_api_route(
+    "/{task_id}/status", get_status, methods=["GET"], response_model=TaskStatusOut
+)

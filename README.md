@@ -2,12 +2,24 @@
 
 An AI-powered multi-agent system for market analysis and research. A registered user searches a
 listed company (NSE, BSE, NYSE, Nasdaq), and specialised agents (Fundamental, Technical,
-News & Sentiment, Risk) analyse validated market data. A Supervisor agent combines their
-findings into a sourced, timestamped research report saved to the user's history.
+News & Sentiment, Risk) analyse validated market data. A LangGraph Supervisor coordinates them, and
+their findings go into a sourced, timestamped research report saved to the user's history.
 
 > For research and educational purposes only. Not investment advice.
 
 Project rules and conventions live in [CLAUDE.md](CLAUDE.md).
+
+## Features
+
+| Module | What it does |
+| --- | --- |
+| 1 Accounts | registration, login, preferences, watchlist |
+| 2 Market data | company search, validated prices, profile and statements with provenance |
+| 3 Fundamental agent | ratios, history, peer comparison |
+| 4 Technical agent | SMA, EMA, RSI, MACD, volatility, trend |
+| 5 News & Sentiment agent | sourced articles, events, sentiment, conflicting reports |
+| 6 Risk agent | volatility against the benchmark, drawdown, financial and sector risks with evidence, data checks, three hypothetical scenarios, overall risk level |
+| 7 LangGraph Supervisor | runs Fundamental, Technical and News in parallel, then Risk; bounded retries; conflicts between agents with both sides shown; live status. See [docs/supervisor-workflow.md](docs/supervisor-workflow.md) |
 
 ## Prerequisites
 
@@ -62,3 +74,4 @@ docs/      architecture, calculations, data sources, API, agents
 - [docs/calculations.md](docs/calculations.md)
 - [docs/data-sources.md](docs/data-sources.md)
 - [docs/agents.md](docs/agents.md)
+- [docs/supervisor-workflow.md](docs/supervisor-workflow.md)

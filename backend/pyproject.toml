@@ -33,9 +33,14 @@ dependencies = [
   "weasyprint>=62",
   "plotly>=5.22",
   "kaleido>=0.2.1",
+  # Supervisor workflow (Module 7). Pinned exactly; langchain-core comes in as its dependency
+  # and is not imported directly (the app calls models through app/llm).
+  "langgraph==1.3.3",
 ]
 
 [project.optional-dependencies]
+# SUPERVISOR_CHECKPOINTER=postgres
+checkpoint = ["langgraph-checkpoint-postgres==3.1.3", "psycopg[binary]>=3.2"]
 redis = ["redis>=5.0"]
 # Research-task worker when REDIS_URL is set: arq app.worker.WorkerSettings
 worker = ["arq>=0.26", "redis>=5.0"]
@@ -106,6 +111,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra"
+markers = ["live: real provider data over the network; needs LIVE_TESTS=1"]
 
 [tool.coverage.run]
 # SQLAlchemy's async engine runs ORM code in greenlets; without this, lines after an await

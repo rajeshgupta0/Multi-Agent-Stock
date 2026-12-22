@@ -6,10 +6,18 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from app.core.markets import Exchange, Symbol
 from app.schemas.securities import SecuritySummary
+from app.supervisor.progress import agent_statuses
 
 NOTE_MAX_LENGTH = 1000
 
@@ -127,6 +135,27 @@ class CoverageSummary(BaseModel):
     ratio: float
 
 
+def _coverage(sup: dict[str, Any]) -> dict[str, Any] | None:
+    """From ConsolidatedResearch.agent_status, or the `coverage` block of tasks stored before
+    Module 7. Agent names follow the stored outputs ("news_sentiment")."""
+    if cov := sup.get("coverage"):
+        return {k: cov.get(k) for k in ("succeeded", "failed", "ratio")}
+    status = {
+        ("news_sentiment" if a == "news" else a): s
+        for a, s in (sup.get("agent_status") or {}).items()
+        if s != "skipped"
+    }
+    if not status:
+        return None
+    names = [n for n in ("fundamental", "technical", "news_sentiment", "risk") if n in status]
+    ok = [n for n in names if status[n] == "completed"]
+    return {
+        "succeeded": ok,
+        "failed": [n for n in names if n not in ok],
+        "ratio": round(len(ok) / len(names), 4),
+    }
+
+
 class ResearchTaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -144,6 +173,12 @@ class ResearchTaskOut(BaseModel):
     progress: dict[str, Any] = Field(default_factory=dict)
     coverage: CoverageSummary | None = None
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def agent_status(self) -> dict[str, str]:
+        """Status per agent (short names), for the history badges."""
+        return agent_statuses(self.progress, self.requested_agents)
+
     @model_validator(mode="before")
     @classmethod
     def _coverage_from_supervisor(cls, data: Any) -> Any:
@@ -153,10 +188,9 @@ class ResearchTaskOut(BaseModel):
             if isinstance(data, dict)
             else getattr(data, "supervisor_output", None)
         )
-        cov = (sup or {}).get("coverage") if isinstance(sup, dict) else None
-        if not cov:
+        summary = _coverage(sup) if isinstance(sup, dict) else None
+        if not summary:
             return data
-        summary = {k: cov.get(k) for k in ("succeeded", "failed", "ratio")}
         if isinstance(data, dict):
             return {**data, "coverage": summary}
         values = {

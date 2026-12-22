@@ -386,6 +386,71 @@
       "title": "ChartMarker",
       "type": "object"
     },
+    "CompanyFundamentals": {
+      "additionalProperties": false,
+      "properties": {
+        "balance_annual": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "balance_quarterly": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "cashflow_annual": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "cashflow_quarterly": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "income_annual": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "income_quarterly": {
+          "$ref": "#/$defs/StatementSet"
+        },
+        "latest_price": {
+          "$ref": "#/$defs/LatestPrice"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "security": {
+          "$ref": "#/$defs/SecurityRef"
+        },
+        "shares_outstanding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shares Outstanding"
+        }
+      },
+      "required": [
+        "security",
+        "latest_price"
+      ],
+      "title": "CompanyFundamentals",
+      "type": "object"
+    },
     "Conflict": {
       "properties": {
         "cluster_id": {
@@ -1101,6 +1166,44 @@
       "title": "HistoryRow",
       "type": "object"
     },
+    "LatestPrice": {
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "date",
+        "currency"
+      ],
+      "title": "LatestPrice",
+      "type": "object"
+    },
     "MethodologyEntry": {
       "properties": {
         "formula": {
@@ -1533,6 +1636,96 @@
       "title": "PeerRow",
       "type": "object"
     },
+    "ProfileData": {
+      "properties": {
+        "country": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Country"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Industry"
+        },
+        "market_cap": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Market Cap"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sector"
+        },
+        "shares_outstanding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shares Outstanding"
+        }
+      },
+      "title": "ProfileData",
+      "type": "object"
+    },
     "Provenance": {
       "properties": {
         "as_of_date": {
@@ -1641,10 +1834,49 @@
           "title": "Histogram Bins",
           "type": "integer"
         },
+        "hv_high_ratio": {
+          "default": 1.25,
+          "exclusiveMinimum": 1,
+          "title": "Hv High Ratio",
+          "type": "number"
+        },
+        "hv_low_ratio": {
+          "default": 0.75,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Hv Low Ratio",
+          "type": "number"
+        },
+        "hv_reference_days": {
+          "default": 252,
+          "maximum": 756,
+          "minimum": 60,
+          "title": "Hv Reference Days",
+          "type": "integer"
+        },
+        "hv_reference_window": {
+          "default": 20,
+          "maximum": 126,
+          "minimum": 5,
+          "title": "Hv Reference Window",
+          "type": "integer"
+        },
         "interest_coverage_low": {
           "default": 1.5,
           "exclusiveMinimum": 0,
           "title": "Interest Coverage Low",
+          "type": "number"
+        },
+        "mdd_high_pct": {
+          "default": -30.0,
+          "exclusiveMaximum": 0,
+          "title": "Mdd High Pct",
+          "type": "number"
+        },
+        "mdd_moderate_pct": {
+          "default": -15.0,
+          "exclusiveMaximum": 0,
+          "title": "Mdd Moderate Pct",
           "type": "number"
         },
         "min_overlap_returns": {
@@ -1652,6 +1884,13 @@
           "maximum": 500,
           "minimum": 20,
           "title": "Min Overlap Returns",
+          "type": "integer"
+        },
+        "min_price_quality": {
+          "default": 80,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Min Price Quality",
           "type": "integer"
         },
         "min_returns_var": {
@@ -1681,6 +1920,32 @@
           "minimum": 0,
           "title": "News Positive Threshold",
           "type": "number"
+        },
+        "news_recent_days": {
+          "default": 30,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "News Recent Days",
+          "type": "integer"
+        },
+        "overall_high_points": {
+          "default": 6,
+          "minimum": 1,
+          "title": "Overall High Points",
+          "type": "integer"
+        },
+        "overall_moderate_points": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Overall Moderate Points",
+          "type": "integer"
+        },
+        "price_gap_trading_days": {
+          "default": 5,
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Price Gap Trading Days",
+          "type": "integer"
         },
         "stale_price_trading_days": {
           "default": 3,
@@ -1796,6 +2061,96 @@
         "score_explanation"
       ],
       "title": "SentimentAggregate",
+      "type": "object"
+    },
+    "StatementPeriodData": {
+      "properties": {
+        "fiscal_period_end": {
+          "format": "date",
+          "title": "Fiscal Period End",
+          "type": "string"
+        },
+        "items": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Items",
+          "type": "object"
+        },
+        "validation_flags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Validation Flags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "fiscal_period_end",
+        "items"
+      ],
+      "title": "StatementPeriodData",
+      "type": "object"
+    },
+    "StatementSet": {
+      "description": "One statement type for one period type (as returned by Module 2), newest first.",
+      "properties": {
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/StatementPeriodData"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Provenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "reported_currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reported Currency"
+        }
+      },
+      "title": "StatementSet",
       "type": "object"
     },
     "TechnicalConfig": {
@@ -2270,6 +2625,17 @@
     },
     "security": {
       "$ref": "#/$defs/SecurityRef"
+    },
+    "statements": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CompanyFundamentals"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "technical": {
       "anyOf": [

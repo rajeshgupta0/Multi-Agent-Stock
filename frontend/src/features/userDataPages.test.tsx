@@ -95,6 +95,12 @@ describe('research history page', () => {
       created_at: '2026-12-01T10:00:00Z',
       security: SECURITY,
       coverage: { succeeded: ['fundamental'], failed: ['news_sentiment'], ratio: 0.5 },
+      agent_status: {
+        fundamental: 'completed',
+        technical: 'skipped',
+        news: 'unavailable',
+        risk: 'skipped',
+      },
     }
     const { calls } = mockFetch({
       'POST /research/t-1/rerun': json({
@@ -127,6 +133,8 @@ describe('research history page', () => {
     const item = screen.getByTestId('history-item')
     expect(within(item).getByText('Partial')).toBeInTheDocument()
     expect(item).toHaveTextContent('Coverage 1/2')
+    expect(within(item).getByText('News Analysis: Unavailable')).toBeInTheDocument()
+    expect(within(item).getByText('Technical Analysis: Skipped')).toBeInTheDocument()
 
     const user = userEvent.setup()
     await user.click(within(item).getByRole('button', { name: 'Re-run research for INFY' }))

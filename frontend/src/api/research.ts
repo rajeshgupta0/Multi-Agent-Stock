@@ -1,6 +1,11 @@
 import { API_BASE_URL, api } from '@/api/client'
-import type { CrossAgentConflict, NewsConflict } from '@/api/agents'
-import type { AnalysisPeriod, Exchange, ResearchTask } from '@/types/api'
+import type {
+  AnalysisPeriod,
+  Exchange,
+  ResearchTask,
+  SupervisorAgent,
+  TaskStatus,
+} from '@/types/api'
 
 export type AgentKey = 'fundamental' | 'technical' | 'news_sentiment' | 'risk'
 export type ThemeKey = 'financial_health' | 'price_trend_momentum' | 'news_events' | 'risk'
@@ -36,24 +41,50 @@ export interface ThemeGroup {
 export interface AgentCoverage {
   agent: AgentKey
   requested: boolean
-  status: 'completed' | 'partial' | 'failed' | 'timeout' | 'skipped' | 'missing'
+  status: 'completed' | 'partial' | 'unavailable' | 'skipped'
   error: string | null
   duration_ms: number | null
 }
 
-export interface SupervisorOutput {
-  company_name: string
+export interface ConflictSide {
+  agent: SupervisorAgent
+  statement: string
+  evidence: string[]
+}
+
+export interface ResearchConflict {
+  id: string
+  agents: SupervisorAgent[]
+  topic: string
+  finding_a: ConflictSide
+  finding_b: ConflictSide
+  other_findings: ConflictSide[]
+  type: 'divergent_signals' | 'contradiction' | 'data_conflict'
+  needs_attention_because: string
+  severity: 'low' | 'medium' | 'high'
+}
+
+/** The Supervisor's consolidated result (only the fields the app reads directly). */
+export interface ConsolidatedResearch {
+  overall_status: 'completed' | 'partial' | 'failed'
+  reason: string | null
+  unavailable_sections: { agent: SupervisorAgent; reason: string }[]
+  warnings: string[]
+}
+
+/** Written by the report module from the consolidated result. */
+export interface ReportSummary {
+  company: string
   executive_summary: string
   summary_method: 'llm' | 'template'
   themes: ThemeGroup[]
-  cross_agent_conflicts: CrossAgentConflict[]
-  news_conflicts: NewsConflict[]
+  conflicts: ResearchConflict[]
   coverage: {
     agents: AgentCoverage[]
     succeeded: AgentKey[]
     failed: AgentKey[]
     ratio: number
-  } | null
+  }
   generated_at: string
   disclaimer: string
   warnings: string[]
@@ -69,7 +100,7 @@ export interface AgentRunOut {
 
 export interface ResearchTaskDetail extends ResearchTask {
   agent_outputs: Record<string, unknown>
-  supervisor_output: SupervisorOutput | null
+  supervisor_output: ConsolidatedResearch | null
   data_snapshot_ids: Record<string, unknown>
   agent_runs: AgentRunOut[]
 }
@@ -78,23 +109,25 @@ export interface ResearchAccepted {
   task_id: string
   status: string
   existing: boolean
+  status_url: string
   events_url: string
   task_url: string
 }
 
 export const TERMINAL_STATUSES = new Set(['completed', 'partial', 'failed'])
 export const researchTaskKey = (taskId: string) => ['research-task', taskId] as const
+export const researchStatusKey = (taskId: string) => ['research-status', taskId] as const
 
+/** One request starts the whole run; the Supervisor calls the agents, never the browser. */
 export function startResearch(body: {
   exchange: Exchange | string
   symbol: string
   period?: AnalysisPeriod
-  agents?: ('fundamental' | 'technical' | 'news' | 'risk')[]
 }) {
   return api.post<ResearchAccepted>('/research', {
-    ...body,
-    exchange: body.exchange.toUpperCase(),
-    symbol: body.symbol.toUpperCase(),
+    ticker: body.symbol.toUpperCase(),
+    market: body.exchange.toUpperCase(),
+    ...(body.period ? { analysis_period: body.period } : {}),
   })
 }
 
@@ -103,6 +136,12 @@ export const rerunResearch = (taskId: string) =>
 
 export const getResearchDetail = (taskId: string) =>
   api.get<ResearchTaskDetail>(`/research/${encodeURIComponent(taskId)}`)
+
+export const getResearchStatus = (taskId: string) =>
+  api.get<TaskStatus>(`/research/${encodeURIComponent(taskId)}/status`)
+
+export const getResearchSummary = (taskId: string) =>
+  api.get<ReportSummary>(`/research/${encodeURIComponent(taskId)}/summary`)
 
 export const getEventsToken = (taskId: string) =>
   api.post<{ token: string; expires_in: number }>(

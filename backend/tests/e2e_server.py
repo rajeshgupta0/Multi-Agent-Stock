@@ -21,7 +21,11 @@ from sqlalchemy.engine import make_url
 PORT = int(os.environ.get("E2E_API_PORT", "8100"))
 FRONTEND = os.environ.get("E2E_FRONTEND_ORIGIN", "http://127.0.0.1:5180")
 
-_base = make_url(os.environ.get("DATABASE_URL", "postgresql+asyncpg://stocksage:stocksage@localhost:5432/stocksage"))
+_base = make_url(
+    os.environ.get(
+        "DATABASE_URL", "postgresql+asyncpg://stocksage:stocksage@localhost:5432/stocksage"
+    )
+)
 E2E_DB_URL = os.environ.get("E2E_DATABASE_URL") or _base.set(
     database=f"{_base.database or 'stocksage'}_e2e"
 ).render_as_string(hide_password=False)
@@ -30,7 +34,9 @@ os.environ.update(
     {
         "DATABASE_URL": E2E_DB_URL,
         "ENVIRONMENT": "test",
-        "JWT_SECRET": os.environ.get("E2E_JWT_SECRET", "e2e-only-jwt-secret-0123456789abcdef-not-for-prod"),
+        "JWT_SECRET": os.environ.get(
+            "E2E_JWT_SECRET", "e2e-only-jwt-secret-0123456789abcdef-not-for-prod"
+        ),
         "COOKIE_SECURE": "false",
         "FRONTEND_ORIGIN": FRONTEND,
         "LLM_API_KEY": "",
@@ -94,7 +100,7 @@ async def prepare_database() -> None:
     finally:
         await conn.close()
 
-    backend = Path(__file__).resolve().parents[1]
+    backend = Path(__file__).resolve().parents[1]  # noqa: ASYNC240 - one-off startup path
     cfg = Config(str(backend / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend / "migrations"))
     cfg.attributes["db_url"] = E2E_DB_URL

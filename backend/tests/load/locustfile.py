@@ -58,7 +58,7 @@ class ResearchUser(HttpUser):
         )
 
 
-@events.quitting.add_listener
+@events.quitting.add_listener  # type: ignore[untyped-decorator]
 def on_quitting(environment: Environment, **_: object) -> None:
     stats = environment.stats
     problems: list[str] = []

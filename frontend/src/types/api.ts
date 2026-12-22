@@ -81,7 +81,44 @@ export type PreferencesInput = Omit<Preferences, 'updated_at' | 'onboarded_at'>
 export type StageName =
   'data' | 'fundamental' | 'technical' | 'news_sentiment' | 'risk' | 'synthesis'
 export type StageStatus =
-  'pending' | 'running' | 'completed' | 'partial' | 'failed' | 'timeout' | 'skipped'
+  | 'pending'
+  | 'running'
+  | 'retrying'
+  | 'completed'
+  | 'partial'
+  | 'failed'
+  | 'unavailable'
+  | 'timeout' // tasks run before the LangGraph Supervisor
+  | 'skipped'
+
+/** The Supervisor's short agent names (News is `news` here, `news_sentiment` in outputs). */
+export type SupervisorAgent = 'fundamental' | 'technical' | 'news' | 'risk'
+export type AgentStatus =
+  'pending' | 'running' | 'retrying' | 'completed' | 'failed' | 'unavailable' | 'skipped'
+
+export interface AgentStatusInfo {
+  name: SupervisorAgent
+  status: AgentStatus
+  retry_count: number
+  max_attempts: number
+  last_error_kind: string | null
+  last_error_message: string | null
+  started_at: string | null
+  finished_at: string | null
+  duration_ms: number | null
+  detail: string | null
+}
+
+/** Live status: the body of GET /research/{id}/status and of every `status` event. */
+export interface TaskStatus {
+  task_id: string
+  overall_status: ResearchStatus
+  current_step: string | null
+  agents: AgentStatusInfo[]
+  warnings: string[]
+  error: string | null
+  updated_at: string | null
+}
 
 export interface StageProgress {
   status: StageStatus
@@ -118,6 +155,7 @@ export interface ResearchTask {
   llm_tokens_used?: number
   progress?: ResearchProgress
   coverage?: CoverageSummary | null
+  agent_status?: Record<SupervisorAgent, AgentStatus>
 }
 
 export interface ResearchPage {

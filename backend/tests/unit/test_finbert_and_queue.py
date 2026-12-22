@@ -11,8 +11,8 @@ import pytest
 from fastapi import BackgroundTasks
 
 from app.agents.news_sentiment import finbert as fb
-from app.agents.supervisor import queue as q
 from app.core.config import get_settings
+from app.supervisor import queue as q
 
 
 def _row(pos: float, neg: float, neu: float) -> list[dict[str, Any]]:

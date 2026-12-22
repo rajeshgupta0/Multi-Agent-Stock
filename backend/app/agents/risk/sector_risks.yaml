@@ -1,83 +1,231 @@
-# General sector risk themes, shown as "general sector considerations" — NOT findings about
-# the company. Edit freely. Matching (case-insensitive substring): the company's industry is
-# tried against every entry's `match` list first, then its sector. The first entry that matches
-# wins. Keep themes qualitative: no numbers, predictions or advice.
+# Sector risk themes (Module 6, D). These are GENERAL sector considerations, not findings about
+# a company. The Risk agent marks a theme "supported_by_news" only when the News agent's output
+# has an article that matches it (event type of the category, or one of the theme's keywords in
+# the headline/summary); otherwise it is shown as "general_sector_consideration".
+#
+# Matching a company to a sector (case-insensitive substring): the industry is tried against
+# every entry's `match` list first, then the sector. The first entry that matches wins.
+# Every sector lists exactly these five categories. Keep themes qualitative: no numbers,
+# predictions or advice. Keywords are lower-case and matched as whole words or phrases.
+
+categories:
+  regulation changes:
+    event_types: [regulatory_legal]
+  competition:
+    event_types: []
+  customer demand:
+    event_types: [guidance, layoffs_restructuring]
+  economic conditions:
+    event_types: [guidance, credit_rating]
+  technology change:
+    event_types: [product_launch]
 
 sectors:
   - name: Information technology services
     match: ["information technology services", "it services", "it consulting"]
-    themes:
-      - Client concentration, where a few large clients account for much of revenue.
-      - Currency movements, when revenue is earned in one currency and costs paid in another.
-      - Changes to work-visa and immigration policy in client countries.
-      - Pricing pressure and automation changing demand for labour-based services.
-      - Discretionary technology spending that can be cut when clients' budgets tighten.
+    risks:
+      regulation changes:
+        - theme: Changes to work-visa and immigration policy in client countries.
+          keywords: [visa, h-1b, immigration, work permit]
+      competition:
+        - theme: Pricing pressure from other service providers on large contracts.
+          keywords: [pricing pressure, competitor, deal wins, market share]
+      customer demand:
+        - theme: Clients cutting discretionary technology spending when budgets tighten.
+          keywords: [discretionary spending, client spending, deal pipeline, demand slowdown]
+      economic conditions:
+        - theme: Currency movements when revenue and costs are in different currencies.
+          keywords: [rupee, currency, exchange rate, recession, macroeconomic]
+      technology change:
+        - theme: Automation and AI changing demand for labour-based services.
+          keywords: [generative ai, automation, artificial intelligence, ai]
 
   - name: Software
     match: ["software", "application", "infrastructure software"]
-    themes:
-      - Fast technology change and competition from new entrants.
-      - Customer churn and renewal risk in subscription models.
-      - Data-protection, privacy and security incidents.
+    risks:
+      regulation changes:
+        - theme: Data-protection and privacy rules.
+          keywords: [privacy, data protection, gdpr, antitrust]
+      competition:
+        - theme: Competition from new entrants and larger platforms.
+          keywords: [competitor, rival, market share]
+      customer demand:
+        - theme: Customer churn and renewal risk in subscription models.
+          keywords: [churn, renewal, subscribers, bookings]
+      economic conditions:
+        - theme: Software budgets shrinking in a slower economy.
+          keywords: [recession, it budgets, spending cuts, macroeconomic]
+      technology change:
+        - theme: Fast technology change making products outdated.
+          keywords: [generative ai, artificial intelligence, cloud migration]
 
   - name: Semiconductors and hardware
     match: ["semiconductor", "computer hardware", "consumer electronics", "electronic components"]
-    themes:
-      - Cyclical demand and inventory swings.
-      - Supply-chain concentration and export-control rules.
-      - High capital spending needed to keep up with technology.
+    risks:
+      regulation changes:
+        - theme: Export-control rules and trade restrictions.
+          keywords: [export control, tariff, sanction, trade restriction]
+      competition:
+        - theme: Competition on price and product generations.
+          keywords: [competitor, rival, market share, price war]
+      customer demand:
+        - theme: Cyclical demand and inventory swings.
+          keywords: [inventory, demand, orders, shipments]
+      economic conditions:
+        - theme: Consumer and business spending cycles.
+          keywords: [recession, slowdown, consumer spending, macroeconomic]
+      technology change:
+        - theme: High capital spending needed to keep up with technology.
+          keywords: [node, fab, chip design, capex]
 
   - name: Banks and financial services
     match: ["bank", "credit services", "capital markets", "insurance", "financial"]
-    themes:
-      - Credit quality of the loan book and changes in interest rates.
-      - Regulatory capital and liquidity requirements.
-      - Funding costs and deposit competition.
+    risks:
+      regulation changes:
+        - theme: Regulatory capital and liquidity requirements.
+          keywords: [central bank, regulator, capital requirement, rbi, basel, penalty]
+      competition:
+        - theme: Funding costs and competition for deposits.
+          keywords: [deposit competition, fintech, competitor, market share]
+      customer demand:
+        - theme: Demand for loans and other credit products.
+          keywords: [loan growth, credit demand, disbursement]
+      economic conditions:
+        - theme: Credit quality of the loan book and changes in interest rates.
+          keywords: [interest rate, bad loans, npa, default, rate hike, rate cut]
+      technology change:
+        - theme: Digital banking and cyber-security incidents.
+          keywords: [cyber attack, data breach, digital banking, outage]
 
   - name: Energy
     match: ["oil", "gas", "energy", "coal"]
-    themes:
-      - Commodity price swings.
-      - Environmental regulation and the transition to lower-carbon energy.
-      - Large, long-lived capital projects.
+    risks:
+      regulation changes:
+        - theme: Environmental regulation and the transition to lower-carbon energy.
+          keywords: [emissions, carbon, environmental regulation, windfall tax]
+      competition:
+        - theme: Competition from other producers and from renewable energy.
+          keywords: [competitor, renewables, market share]
+      customer demand:
+        - theme: Changes in fuel and power demand.
+          keywords: [fuel demand, power demand, consumption]
+      economic conditions:
+        - theme: Commodity price swings.
+          keywords: [crude, oil price, gas price, commodity prices, opec]
+      technology change:
+        - theme: New energy technologies replacing existing assets.
+          keywords: [electric vehicles, battery, hydrogen, solar]
 
   - name: Pharmaceuticals and healthcare
     match: ["drug", "pharmaceutical", "biotechnology", "healthcare", "medical"]
-    themes:
-      - Regulatory approvals and inspections of manufacturing sites.
-      - Patent expiries and generic competition.
-      - Pricing controls and reimbursement policy.
+    risks:
+      regulation changes:
+        - theme: Regulatory approvals and inspections of manufacturing sites.
+          keywords: [fda, usfda, warning letter, approval, inspection, recall]
+      competition:
+        - theme: Patent expiries and generic competition.
+          keywords: [generic, patent, biosimilar, competitor]
+      customer demand:
+        - theme: Demand shifts across therapy areas and markets.
+          keywords: [prescriptions, demand, sales volume]
+      economic conditions:
+        - theme: Pricing controls and reimbursement policy.
+          keywords: [price control, reimbursement, drug pricing]
+      technology change:
+        - theme: New treatments replacing existing products.
+          keywords: [clinical trial, new therapy, pipeline]
 
   - name: Automobiles
     match: ["auto manufacturers", "auto parts", "automobile"]
-    themes:
-      - Cyclical consumer demand and financing conditions.
-      - Input costs such as metals and semiconductors.
-      - The shift to electric vehicles and related regulation.
+    risks:
+      regulation changes:
+        - theme: Emission rules and electric-vehicle regulation.
+          keywords: [emission norms, ev policy, subsidy, regulation]
+      competition:
+        - theme: Competition from new and existing manufacturers.
+          keywords: [competitor, rival, market share, price cut]
+      customer demand:
+        - theme: Cyclical consumer demand and financing conditions.
+          keywords: [sales, bookings, dispatches, demand]
+      economic conditions:
+        - theme: Input costs such as metals and semiconductors.
+          keywords: [steel prices, chip shortage, input costs, commodity prices]
+      technology change:
+        - theme: The shift to electric vehicles.
+          keywords: [electric vehicle, ev, battery]
 
   - name: Consumer goods and retail
     match: ["consumer", "retail", "packaged foods", "beverages", "household", "apparel"]
-    themes:
-      - Raw-material and input-cost inflation.
-      - Changes in consumer spending and competition.
-      - Distribution and channel shifts, including online retail.
+    risks:
+      regulation changes:
+        - theme: Product, labelling and tax rules.
+          keywords: [gst, labelling, food safety, regulation]
+      competition:
+        - theme: Competition from other brands and private labels.
+          keywords: [competitor, private label, market share, price war]
+      customer demand:
+        - theme: Changes in consumer spending.
+          keywords: [consumer spending, volume growth, rural demand, footfall]
+      economic conditions:
+        - theme: Raw-material and input-cost inflation.
+          keywords: [inflation, input costs, raw material]
+      technology change:
+        - theme: Distribution and channel shifts, including online retail.
+          keywords: [e-commerce, quick commerce, online sales, digital]
 
   - name: Telecommunications
     match: ["telecom"]
-    themes:
-      - Spectrum costs and licence obligations.
-      - Price competition and regulation of tariffs.
-      - Heavy network investment needs.
+    risks:
+      regulation changes:
+        - theme: Spectrum costs, licence obligations and tariff regulation.
+          keywords: [spectrum, licence fee, agr, trai, regulator]
+      competition:
+        - theme: Price competition between operators.
+          keywords: [tariff hike, tariff cut, competitor, subscriber share]
+      customer demand:
+        - theme: Subscriber growth and usage.
+          keywords: [subscribers, arpu, data usage]
+      economic conditions:
+        - theme: Financing of heavy network investment.
+          keywords: [debt, interest rate, funding]
+      technology change:
+        - theme: Heavy network investment needed for new generations of technology.
+          keywords: [5g, network rollout, satellite]
 
   - name: Industrials and materials
     match: ["industrial", "steel", "chemicals", "construction", "materials", "metals", "cement"]
-    themes:
-      - Cyclical demand tied to construction and manufacturing activity.
-      - Energy and raw-material costs.
-      - Environmental and safety regulation.
+    risks:
+      regulation changes:
+        - theme: Environmental and safety regulation.
+          keywords: [environmental clearance, pollution, safety regulation, anti-dumping]
+      competition:
+        - theme: Competition and cheaper imports.
+          keywords: [imports, competitor, overcapacity, price war]
+      customer demand:
+        - theme: Cyclical demand tied to construction and manufacturing activity.
+          keywords: [order book, demand, infrastructure spending]
+      economic conditions:
+        - theme: Energy and raw-material costs.
+          keywords: [coal prices, energy costs, raw material, commodity prices]
+      technology change:
+        - theme: New processes and materials changing cost positions.
+          keywords: [green steel, new technology, automation]
 
   - name: Real estate and utilities
     match: ["real estate", "reit", "utilities"]
-    themes:
-      - Sensitivity to interest rates and financing conditions.
-      - Regulation of tariffs, land and permits.
+    risks:
+      regulation changes:
+        - theme: Regulation of tariffs, land and permits.
+          keywords: [rera, tariff order, permit, regulator]
+      competition:
+        - theme: Competition for projects and tenants.
+          keywords: [competitor, occupancy, bidding]
+      customer demand:
+        - theme: Demand for property, rentals or power.
+          keywords: [sales bookings, leasing, power demand]
+      economic conditions:
+        - theme: Sensitivity to interest rates and financing conditions.
+          keywords: [interest rate, home loan, rate hike, financing]
+      technology change:
+        - theme: Changes in how space or energy is used.
+          keywords: [remote work, renewables, smart grid]

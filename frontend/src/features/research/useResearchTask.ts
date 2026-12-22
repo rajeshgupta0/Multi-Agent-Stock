@@ -5,72 +5,76 @@ import {
   eventsUrl,
   getEventsToken,
   getResearchDetail,
+  getResearchStatus,
+  researchStatusKey,
   researchTaskKey,
   TERMINAL_STATUSES,
-  type ResearchTaskDetail,
 } from '@/api/research'
-import type { ResearchProgress, ResearchStatus } from '@/types/api'
+import type { TaskStatus } from '@/types/api'
 
 const POLL_MS = 2000
 
 /**
- * The task detail, kept live while it runs: Server-Sent Events when the browser supports
- * them (auth via a short-lived, task-bound token), otherwise polling every 2 s.
+ * A task and its live status. The status arrives as Server-Sent Events when the browser
+ * supports them (auth via a short-lived, task-bound token), otherwise by polling /status every
+ * 2 s; both carry the same object. The task itself is loaded again once the run is final.
  */
 export function useResearchTask(taskId: string) {
   const queryClient = useQueryClient()
   const [streaming, setStreaming] = useState(false)
-  const query = useQuery({
+  const task = useQuery({
     queryKey: researchTaskKey(taskId),
     queryFn: () => getResearchDetail(taskId),
     retry: false,
+  })
+  const status = useQuery({
+    queryKey: researchStatusKey(taskId),
+    queryFn: () => getResearchStatus(taskId),
+    enabled: task.isSuccess,
     refetchInterval: (q) => {
-      const status = q.state.data?.status
-      if (!status || TERMINAL_STATUSES.has(status) || streaming) return false
-      return POLL_MS
+      const overall = q.state.data?.overall_status
+      return streaming || (overall && TERMINAL_STATUSES.has(overall)) ? false : POLL_MS
     },
   })
-  const status = query.data?.status
-  const running = status !== undefined && !TERMINAL_STATUSES.has(status)
+  const overall = status.data?.overall_status
+  const running = overall !== undefined && !TERMINAL_STATUSES.has(overall)
+  const taskIsOlder =
+    overall !== undefined &&
+    TERMINAL_STATUSES.has(overall) &&
+    task.data !== undefined &&
+    !TERMINAL_STATUSES.has(task.data.status)
+
+  useEffect(() => {
+    if (!taskIsOlder) return
+    void queryClient.invalidateQueries({ queryKey: researchTaskKey(taskId) })
+    void queryClient.invalidateQueries({ queryKey: ['research'] })
+  }, [taskIsOlder, taskId, queryClient])
 
   useEffect(() => {
     if (!running || typeof EventSource === 'undefined') return
     let source: EventSource | null = null
     let cancelled = false
-    const key = researchTaskKey(taskId)
-    const finish = () => {
+    // Back to polling, which also picks up the final status if the stream ended early.
+    const stop = () => {
       source?.close()
-      setStreaming(false)
-      void queryClient.invalidateQueries({ queryKey: key })
-      void queryClient.invalidateQueries({ queryKey: ['research'] })
+      if (!cancelled) setStreaming(false)
     }
 
-    void getEventsToken(taskId)
+    getEventsToken(taskId)
       .then(({ token }) => {
         if (cancelled) return
         source = new EventSource(eventsUrl(taskId, token))
         setStreaming(true)
-        source.addEventListener('progress', (e) => {
-          const data = JSON.parse((e as MessageEvent<string>).data) as {
-            status: ResearchStatus
-            progress: ResearchProgress
-          }
-          queryClient.setQueryData<ResearchTaskDetail>(key, (old) =>
-            old ? { ...old, status: data.status, progress: data.progress } : old,
+        source.addEventListener('status', (e) => {
+          queryClient.setQueryData(
+            researchStatusKey(taskId),
+            JSON.parse((e as MessageEvent<string>).data) as TaskStatus,
           )
-          // A terminal status flips `running`, and this effect's cleanup closes the stream
-          // before the `done` event can arrive: fetch the full result (summary, coverage,
-          // findings) now, or the page would show "Completed" with no results.
-          if (TERMINAL_STATUSES.has(data.status)) finish()
         })
-        source.addEventListener('done', finish)
-        source.onerror = () => {
-          // Fall back to polling; the token is short-lived, so do not reconnect with it.
-          source?.close()
-          setStreaming(false)
-        }
+        source.addEventListener('done', stop)
+        source.onerror = stop // the token is short-lived, so do not reconnect with it
       })
-      .catch(() => setStreaming(false))
+      .catch(stop)
 
     return () => {
       cancelled = true
@@ -79,5 +83,5 @@ export function useResearchTask(taskId: string) {
     }
   }, [running, taskId, queryClient])
 
-  return { ...query, streaming }
+  return { task, status: status.data }
 }
