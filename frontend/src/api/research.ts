@@ -1,5 +1,4 @@
 import { API_BASE_URL, api } from '@/api/client'
-import type { CrossAgentConflict, NewsConflict } from '@/api/agents'
 import type { AnalysisPeriod, Exchange, ResearchTask } from '@/types/api'
 
 export type AgentKey = 'fundamental' | 'technical' | 'news_sentiment' | 'risk'
@@ -36,24 +35,53 @@ export interface ThemeGroup {
 export interface AgentCoverage {
   agent: AgentKey
   requested: boolean
-  status: 'completed' | 'partial' | 'failed' | 'timeout' | 'skipped' | 'missing'
+  status: 'completed' | 'partial' | 'unavailable' | 'skipped'
   error: string | null
   duration_ms: number | null
 }
 
-export interface SupervisorOutput {
-  company_name: string
+/** The Supervisor's short agent names (News is `news` here, `news_sentiment` in outputs). */
+export type SupervisorAgent = 'fundamental' | 'technical' | 'news' | 'risk'
+
+export interface ConflictSide {
+  agent: SupervisorAgent
+  statement: string
+  evidence: string[]
+}
+
+export interface ResearchConflict {
+  id: string
+  agents: SupervisorAgent[]
+  topic: string
+  finding_a: ConflictSide
+  finding_b: ConflictSide
+  other_findings: ConflictSide[]
+  type: 'divergent_signals' | 'contradiction' | 'data_conflict'
+  needs_attention_because: string
+  severity: 'low' | 'medium' | 'high'
+}
+
+/** The Supervisor's consolidated result (only the fields the app reads directly). */
+export interface ConsolidatedResearch {
+  overall_status: 'completed' | 'partial' | 'failed'
+  reason: string | null
+  unavailable_sections: { agent: SupervisorAgent; reason: string }[]
+  warnings: string[]
+}
+
+/** Written by the report module from the consolidated result. */
+export interface ReportSummary {
+  company: string
   executive_summary: string
   summary_method: 'llm' | 'template'
   themes: ThemeGroup[]
-  cross_agent_conflicts: CrossAgentConflict[]
-  news_conflicts: NewsConflict[]
+  conflicts: ResearchConflict[]
   coverage: {
     agents: AgentCoverage[]
     succeeded: AgentKey[]
     failed: AgentKey[]
     ratio: number
-  } | null
+  }
   generated_at: string
   disclaimer: string
   warnings: string[]
@@ -69,7 +97,7 @@ export interface AgentRunOut {
 
 export interface ResearchTaskDetail extends ResearchTask {
   agent_outputs: Record<string, unknown>
-  supervisor_output: SupervisorOutput | null
+  supervisor_output: ConsolidatedResearch | null
   data_snapshot_ids: Record<string, unknown>
   agent_runs: AgentRunOut[]
 }
@@ -103,6 +131,9 @@ export const rerunResearch = (taskId: string) =>
 
 export const getResearchDetail = (taskId: string) =>
   api.get<ResearchTaskDetail>(`/research/${encodeURIComponent(taskId)}`)
+
+export const getResearchSummary = (taskId: string) =>
+  api.get<ReportSummary>(`/research/${encodeURIComponent(taskId)}/summary`)
 
 export const getEventsToken = (taskId: string) =>
   api.post<{ token: string; expires_in: number }>(

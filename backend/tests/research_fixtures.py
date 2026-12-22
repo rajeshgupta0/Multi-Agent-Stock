@@ -15,16 +15,24 @@ from fastapi import BackgroundTasks, FastAPI
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.common.schemas import Finding, MetricValue, SecurityRef
+from app.agents.common.runtime import RunnerDeps
+from app.agents.common.schemas import (
+    AgentRequest,
+    DataGap,
+    Finding,
+    MetricValue,
+    SecurityRef,
+    UpstreamOutputs,
+)
 from app.agents.fundamental.schemas import FundamentalOutput
 from app.agents.news_sentiment.schemas import NewsSentimentOutput
-from app.agents.risk.agent import RiskAgent
-from app.agents.supervisor.agent import SupervisorAgent
-from app.agents.supervisor.orchestrator import AgentSet, ResearchDeps, run_research
-from app.agents.supervisor.queue import get_task_queue
 from app.agents.technical.schemas import TechnicalOutput
 from app.providers.base import CompanyProfile
 from app.providers.registry import ProviderRegistry
+from app.supervisor.queue import get_task_queue
+from app.supervisor.registry import AgentRegistry, default_registry
+from app.supervisor.service import ResearchDeps, run_research
+from app.supervisor.state import SupervisorSettings
 from tests.fake_providers import FakeProvider, price_frame_from_fixture
 from tests.helpers import auth_header, register_and_login
 from tests.llm_helpers import FakeFinbert
@@ -55,6 +63,8 @@ NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 START = {"exchange": "NSE", "symbol": "INFY", "period": "1Y"}
 
 
+AgentsFactory = Callable[[RunnerDeps, SupervisorSettings], AgentRegistry]
+
 # ------------------------------------------------------------------ fakes
 
 
@@ -63,28 +73,27 @@ def _metric(name: str, value: float) -> MetricValue:
 
 
 class FakeAgent:
-    """Returns a fixed output, raises, or sleeps (to exercise the timeout)."""
+    """An agent runner that returns a fixed output, raises, or sleeps (to hit the timeout)."""
 
-    def __init__(self, name: str, make: Callable[[Any], Any], *, sleep: float = 0.0) -> None:
-        self.name, self.version, self.make, self.sleep = name, "test", make, sleep
+    def __init__(
+        self, name: str, make: Callable[[AgentRequest], Any], *, sleep: float = 0.0
+    ) -> None:
+        self.name, self.make, self.sleep = name, make, sleep
         self.calls = 0
 
-    def engines_signature(self) -> str:
-        return "fake-engine"
-
-    async def run(self, agent_input: Any) -> Any:
+    async def __call__(self, req: AgentRequest, upstream: UpstreamOutputs | None = None) -> Any:
         self.calls += 1
         if self.sleep:
             await asyncio.sleep(self.sleep)
-        return self.make(agent_input)
+        return self.make(req)
 
 
-def _base(agent_input: Any, name: str) -> dict[str, Any]:
+def _base(req: AgentRequest, name: str) -> dict[str, Any]:
     return {
         "agent_name": name,
         "agent_version": "test",
-        "security": SecurityRef.model_validate(agent_input.security.model_dump()),
-        "analysis_period": agent_input.analysis_period,
+        "security": SecurityRef(symbol=req.ticker, exchange=req.market, currency="INR"),  # type: ignore[arg-type]
+        "analysis_period": req.analysis_period,
     }
 
 
@@ -108,7 +117,13 @@ def fundamental_ok(x: Any) -> FundamentalOutput:
 def technical_ok(x: Any) -> TechnicalOutput:
     return TechnicalOutput(
         **_base(x, "technical"),
-        metrics=[_metric("rsi_14", 72.4)],
+        trend="mixed",
+        metrics=[
+            _metric("rsi_14", 72.4),
+            _metric("sma_50", 1500.0),
+            _metric("ema_12", 1510.0),
+            _metric("macd", 1.5),
+        ],
         findings=[
             Finding(
                 id="rsi_zone",
@@ -127,20 +142,27 @@ def raises(_x: Any) -> Any:
 
 
 def news_ok(x: Any) -> NewsSentimentOutput:
-    return NewsSentimentOutput(**_base(x, "news_sentiment"), news_available=False)
+    return NewsSentimentOutput(
+        **_base(x, "news_sentiment"),
+        news_available=False,
+        news_reason="no news source is configured",
+        data_gaps=[
+            DataGap(field="news", reason="no news source is configured", impact="no sentiment")
+        ],
+    )
 
 
-def agent_set(**overrides: FakeAgent) -> Callable[..., AgentSet]:
-    def factory(llm: Any, scorer: Any) -> AgentSet:
-        agents = {
-            "fundamental": FakeAgent("fundamental", fundamental_ok),
-            "technical": FakeAgent("technical", technical_ok),
-            "news": FakeAgent("news_sentiment", news_ok),
-            "risk": RiskAgent(None),
-            "supervisor": SupervisorAgent(None),
-        }
-        agents.update(overrides)
-        return AgentSet(**agents)  # type: ignore[arg-type]
+def agent_set(**overrides: FakeAgent) -> AgentsFactory:
+    """Fake analysis agents and the real Risk agent, unless overridden."""
+
+    def factory(deps: RunnerDeps, settings: SupervisorSettings) -> AgentRegistry:
+        reg = default_registry(deps, settings)
+        reg.fundamental = FakeAgent("fundamental", fundamental_ok)
+        reg.technical = FakeAgent("technical", technical_ok)
+        reg.news = FakeAgent("news_sentiment", news_ok)
+        for name, agent in overrides.items():
+            setattr(reg, name, agent)
+        return reg
 
     return factory
 
@@ -169,17 +191,22 @@ def provider_registry(fake_provider: FakeProvider) -> ProviderRegistry:
 
 @pytest.fixture
 def session_factory(db_session: AsyncSession) -> Callable[[], Any]:
-    """New sessions on the test connection (savepoints), so the run is rolled back too."""
+    """New sessions on the test connection (savepoints), so the run is rolled back too.
+    One connection cannot serve two sessions at once, so they take turns."""
+    lock = asyncio.Lock()
 
     @asynccontextmanager
     async def factory() -> AsyncIterator[AsyncSession]:
-        session = AsyncSession(
-            bind=db_session.bind, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
-        try:
-            yield session
-        finally:
-            await session.close()
+        async with lock:
+            session = AsyncSession(
+                bind=db_session.bind,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            try:
+                yield session
+            finally:
+                await session.close()
 
     return factory
 
@@ -201,7 +228,7 @@ class InlineQueue:
 
 
 @pytest.fixture
-def agents_factory() -> Callable[..., AgentSet]:
+def agents_factory() -> AgentsFactory:
     return agent_set()
 
 
@@ -209,7 +236,7 @@ def agents_factory() -> Callable[..., AgentSet]:
 def deps(
     session_factory: Callable[[], Any],
     provider_registry: ProviderRegistry,
-    agents_factory: Callable[..., AgentSet],
+    agents_factory: AgentsFactory,
 ) -> ResearchDeps:
     return ResearchDeps(
         session_factory=session_factory,
@@ -219,7 +246,7 @@ def deps(
         llm_factory=lambda: None,
         agents_factory=agents_factory,
         now=lambda: NOW,
-        agent_timeout=5.0,
+        settings=SupervisorSettings(agent_timeout_seconds=20.0, backoff_seconds=()),
     )
 
 

@@ -127,7 +127,7 @@ def _parallel_graph(state_type: type) -> Any:
 
         return run
 
-    g = StateGraph(state_type)
+    g: Any = StateGraph(state_type)
     g.add_node("start", start)
     for a in ("fundamental", "technical", "news"):
         g.add_node(a, node(a))

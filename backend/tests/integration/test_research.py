@@ -14,8 +14,9 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.supervisor.orchestrator import ResearchDeps
 from app.models.user_data import AgentRun, ResearchTask
+from app.supervisor.service import ResearchDeps
+from app.supervisor.state import SupervisorSettings
 from tests.fake_providers import FakeProvider
 from tests.helpers import assert_error, auth_header, register_and_login
 from tests.research_fixtures import *  # noqa: F403 (fixtures)
@@ -59,17 +60,13 @@ async def test_full_run_completes_with_synthesis_and_audit(
         "ratio": 1.0,
     }
 
-    sup = task["supervisor_output"]
-    themes = {t["theme"]: t for t in sup["themes"]}
-    assert list(themes) == ["financial_health", "price_trend_momentum", "news_events", "risk"]
-    roe = themes["financial_health"]["findings"][0]
-    # every evidence link is kept, with the stored metric value attached
-    assert {(e["kind"], e["ref"], e["value"]) for e in roe["evidence"]} == {
-        ("metric", "roe", 21.5),
-        ("url", "https://fixture.test/INFY", None),
-    }
-    assert sup["summary_method"] == "template"
-    assert "not predictions" in sup["executive_summary"]
+    doc = task["supervisor_output"]
+    assert doc["overall_status"] == "completed" and doc["currency"] == "INR"
+    assert set(doc["agent_status"].values()) == {"completed"}
+    assert doc["company_profile"]["sector"] == "Technology"
+    assert "executive_summary" not in doc  # written by the report module
+    assert task["progress"]["agent_status"]["news"] == "completed"
+    assert task["progress"]["stage"] == "completed"
     assert task["data_snapshot_ids"]["prices"]["bars"] > 0
 
     runs = (
@@ -99,13 +96,13 @@ async def test_one_failing_agent_makes_the_task_partial(
 ) -> None:
     task = await detail(client, headers, (await start(client, headers))["task_id"])
     assert task["status"] == "partial"
-    assert "technical" in task["error"] and "provider exploded" in task["error"]
-    assert task["progress"]["stages"]["technical"]["status"] == "failed"
+    assert "Technical" in task["error"] and "provider exploded" in task["error"]
+    assert task["progress"]["stages"]["technical"]["status"] == "unavailable"
     assert task["progress"]["stages"]["risk"]["status"] in ("completed", "partial")
     assert task["coverage"]["failed"] == ["technical"]
-    sup = task["supervisor_output"]
-    trend = next(t for t in sup["themes"] if t["theme"] == "price_trend_momentum")
-    assert trend["available"] is False and "provider exploded" in trend["reason"]
+    doc = task["supervisor_output"]
+    assert doc["overall_status"] == "partial" and doc["technical"] is None
+    assert doc["unavailable_sections"][0]["agent"] == "technical"
     # the Risk agent was told the technical agent failed
     assert "technical" in task["agent_outputs"]["risk"]["agent_statuses"]
     assert task["agent_outputs"]["risk"]["agent_statuses"]["technical"] == "failed"
@@ -113,16 +110,25 @@ async def test_one_failing_agent_makes_the_task_partial(
 
 @pytest.mark.parametrize(
     "agents_factory",
-    [agent_set(news=FakeAgent("news_sentiment", news_ok, sleep=10))],
+    [
+        agent_set(
+            news=FakeAgent("news_sentiment", news_ok, sleep=10),
+            risk=FakeAgent("risk", raises),
+        )
+    ],
 )
 async def test_agent_timeout_is_recorded_and_does_not_fail_the_task(
     client: AsyncClient, headers: dict[str, str], deps: ResearchDeps
 ) -> None:
-    deps.agent_timeout = 0.05
+    deps.settings = SupervisorSettings(agent_timeout_seconds=0.05, backoff_seconds=())
     task = await detail(client, headers, (await start(client, headers))["task_id"])
     assert task["status"] == "partial"
-    assert task["progress"]["stages"]["news_sentiment"]["status"] == "timeout"
+    assert task["progress"]["stages"]["news_sentiment"]["status"] == "unavailable"
     assert "timed out" in task["error"]
+    # three attempts, each recorded
+    news = [r for r in task["agent_runs"] if r["agent_name"] == "news_sentiment"]
+    assert [r["status"] for r in news] == ["timeout"] * 3
+    assert task["progress"]["retry_count"]["news"] == 2
 
 
 @pytest.mark.parametrize(
@@ -142,6 +148,40 @@ async def test_all_agents_failing_fails_the_task(
     task = await detail(client, headers, (await start(client, headers))["task_id"])
     assert task["status"] == "failed"
     assert task["error"].startswith("No agent produced results")
+
+
+async def test_summary_is_written_by_the_report_module_and_stored(
+    client: AsyncClient, headers: dict[str, str], db_session: AsyncSession
+) -> None:
+    task_id = (await start(client, headers))["task_id"]
+    resp = await client.get(f"/api/v1/research/{task_id}/summary", headers=headers)
+    assert resp.status_code == 200, resp.text
+    summary = resp.json()
+    themes = {t["theme"]: t for t in summary["themes"]}
+    assert list(themes) == ["financial_health", "price_trend_momentum", "news_events", "risk"]
+    roe = themes["financial_health"]["findings"][0]
+    # every evidence link is kept, with the stored metric value attached
+    assert {(e["kind"], e["ref"], e["value"]) for e in roe["evidence"]} == {
+        ("metric", "roe", 21.5),
+        ("url", "https://fixture.test/INFY", None),
+    }
+    assert summary["summary_method"] == "template"
+    assert "not predictions" in summary["executive_summary"]
+    again = await client.get(f"/api/v1/research/{task_id}/summary", headers=headers)
+    assert again.json() == summary  # stored, not rewritten
+
+
+async def test_summary_needs_a_finished_task_and_its_owner(
+    client: AsyncClient, headers: dict[str, str], queue: InlineQueue
+) -> None:
+    done = (await start(client, headers))["task_id"]
+    queue.deps = None
+    queued = (await start(client, headers, period="3Y"))["task_id"]
+    url = "/api/v1/research/{}/summary"
+    assert_error(await client.get(url.format(queued), headers=headers), 409, "REPORT_NOT_READY")
+    b = auth_header(await register_and_login(client, "bob@example.com"))
+    assert_error(await client.get(url.format(done), headers=b), 404, "NOT_FOUND")
+    assert_error(await client.get(url.format(done)), 401, "UNAUTHORIZED")
 
 
 async def test_no_prices_and_no_statements_fails_at_the_data_stage(

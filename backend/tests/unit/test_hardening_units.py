@@ -174,7 +174,7 @@ async def test_news_prompts_wrap_articles_as_untrusted() -> None:
     from app.agents.news_sentiment.llm_tasks import TASK_RULES  # noqa: F401
     from app.llm.prompts import load_prompt
 
-    for name in ("news", "supervisor", "fundamental", "technical", "risk"):
+    for name in ("news", "report", "fundamental", "technical", "risk"):
         assert "untrusted_data" in load_prompt(name)
 
 

@@ -490,14 +490,17 @@ template states the reason for every identified risk.
 
 Level: ≥ 75 high, ≥ 50 medium, otherwise low.
 
-## Supervisor synthesis
+## Supervisor and report summary
 
 Deterministic; no numbers are created.
 
-- **Coverage**: for each requested agent the status is `ok` (output completed or partial), `failed`, `timeout` (the 120 s per-agent limit was hit), `skipped` (not requested) or `missing`. `ratio = succeeded / requested`.
-- **Task status**: `completed` when every requested agent succeeded, `partial` when at least one failed or timed out, `failed` when the data stage found no usable prices **and** no usable statements, or no agent succeeded.
-- **Themes**: Fundamental → Financial Health, Technical → Price Trend & Momentum, News & Sentiment → News & Events, Risk → Risk (risk flags become findings `risk:flag:<id>`).
-- **Dedupe**: findings with the same normalised title (lower-case, digits and punctuation removed) within a theme are merged; their evidence lists are combined and the direction becomes `mixed` when they disagree.
+- **Task status**: `completed` when every requested agent is valid, `partial` when at least one is unavailable and at least one is valid, `failed` when none is valid, or when the data stage found no prices **and** no statements.
+- **Coverage**: `ratio = agents with a valid output / requested agents`.
+- **Fundamental direction** (conflict rules): of total revenue, net income, operating margin and net margin, take those that changed versus the prior year. At least 2 are needed and all must have changed the same way, otherwise there is no direction.
+- **News direction**: aggregate sentiment score below −0.2 is negative, above +0.2 positive, otherwise none (same thresholds as the Risk agent).
+- **Conflict severity** (how much attention, not how risky the company is): contradiction = high; news sources disagreeing = high for the outcome of an event, otherwise medium; divergent signals = medium, or low when based on an RSI zone.
+- **Themes** (report module): Fundamental → Financial Health, Technical → Price Trend & Momentum, News & Sentiment → News & Events, Risk → Risk (risk flags become findings `risk:flag:<id>`).
+- **Dedupe**: findings with the same normalised title (lower-case, punctuation removed) within a theme are merged; their evidence lists are combined and the direction becomes `mixed` when they disagree.
 - **Executive summary guardrail**: the LLM receives only the merged findings. Its text is rejected (and a template summary used) if it contains a number not present in the findings or words matching buy/sell/hold/recommend/price target/undervalued/overvalued/"will rise".
 
 ## Reports

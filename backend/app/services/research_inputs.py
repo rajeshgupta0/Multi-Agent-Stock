@@ -1,5 +1,5 @@
 """Build agent inputs from stored/validated data (Module 2 services). Shared by the single-agent
-endpoints and the research orchestrator. These functions touch the database and providers;
+endpoints and the agent runners. These functions touch the database and providers;
 the agents themselves are pure computation (plus the optional LLM)."""
 
 from __future__ import annotations

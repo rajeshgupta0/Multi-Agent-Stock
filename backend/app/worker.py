@@ -8,9 +8,9 @@ from __future__ import annotations
 import uuid
 from typing import Any, ClassVar
 
-from app.agents.supervisor.queue import run_task
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.supervisor.queue import run_task
 
 
 async def run_research_job(ctx: dict[str, Any], task_id: str) -> str:
@@ -33,4 +33,4 @@ class WorkerSettings:
     on_startup = startup
     redis_settings = _redis_settings()
     max_jobs = 4
-    job_timeout = 900  # seconds; agents have their own 120 s timeouts
+    job_timeout = 1200  # seconds; covers 3 attempts of 120 s before Risk and 3 for Risk

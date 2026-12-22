@@ -42,6 +42,9 @@ class ResearchState(TypedDict, total=False):
       currency and provider_symbol. Agents receive the resolved values, not raw user input.
     - requested_agents: which agents this run uses (default all four); the others are
       'skipped'.
+    - company_profile, data_snapshot: collected by the data stage before the graph starts
+      (sector, website, ... and references to the stored rows used). Passed through unchanged
+      to final_data, because the report reads nothing else.
 
     Agent results (written by one node each, so no reducer is needed)
     - fundamental_result / technical_result / news_result / risk_result: the agent's validated
@@ -72,6 +75,8 @@ class ResearchState(TypedDict, total=False):
     analysis_period: str
     security: dict[str, Any]
     requested_agents: list[AgentName]
+    company_profile: dict[str, Any] | None
+    data_snapshot: dict[str, Any]
     fundamental_result: dict[str, Any] | None
     technical_result: dict[str, Any] | None
     news_result: dict[str, Any] | None

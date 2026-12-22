@@ -16,13 +16,14 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel
 
-from app.agents.common.schemas import SecurityRef
 from app.agents.fundamental.agent import FundamentalAgent
 from app.agents.fundamental.schemas import FundamentalInput
 from app.agents.news_sentiment.agent import NewsSentimentAgent
 from app.agents.risk.agent import RiskAgent
-from app.agents.supervisor.agent import SupervisorAgent
-from app.agents.supervisor.schemas import SupervisorInput
+from app.reports.summary import write_summary
+from app.supervisor.consolidate import ConsolidatedResearch, consolidate
+from app.supervisor.progress import AGENT_STAGE
+from app.supervisor.validation import validate_agent_output
 from scripts.export_agent_schemas import SCHEMA_DIR, rendered
 from tests.llm_helpers import FakeFinbert
 from tests.unit.test_fundamental import fixture_company
@@ -111,39 +112,43 @@ async def test_failed_outputs_also_satisfy_the_contract() -> None:
     assert_valid("news_sentiment.output.schema.json", news)
 
 
+def hand_off(outputs: dict[str, Any]) -> ConsolidatedResearch:
+    """Validate each output as the Supervisor does, then consolidate."""
+    results: dict[str, Any] = {}
+    for agent, name in AGENT_STAGE.items():
+        if name in outputs:
+            checked = validate_agent_output(agent, outputs[name])
+            assert checked.valid, (agent, checked.issues)
+            assert checked.model is not None
+            results[f"{agent}_result"] = checked.model.model_dump(mode="json")
+    state: Any = {
+        "task_id": "t-1",
+        "company_name": "Example Co",
+        "ticker": "INFY",
+        "market": "NSE",
+        "analysis_period": "1Y",
+        "agent_status": {
+            a: "completed" if n in outputs else "skipped" for a, n in AGENT_STAGE.items()
+        },
+        **results,
+    }
+    return consolidate(state)
+
+
 @pytest.mark.parametrize("agent", list(RUNS))
 async def test_supervisor_accepts_each_agent_output(agent: str) -> None:
-    output = await RUNS[agent]()
-    field = "news" if agent == "news_sentiment" else agent
-    sec: SecurityRef = output.security
-    inp = SupervisorInput(
-        security=sec,
-        company_name="Example Co",
-        requested_agents=[agent],  # type: ignore[list-item]
-        **{field: output},
-    )
-    # The input contract holds after a JSON round trip (as stored in research_tasks).
-    SupervisorInput.model_validate_json(inp.model_dump_json())
-    result = await SupervisorAgent(None).run(inp)
-    doc = assert_valid("supervisor.output.schema.json", result)
-    assert doc["coverage"]["succeeded"] == [agent] and doc["coverage"]["ratio"] == 1.0
+    doc = hand_off({agent: await RUNS[agent]()})
+    assert_valid("consolidated_research.schema.json", doc)
+    summary = assert_valid("report_summary.schema.json", await write_summary(doc, None))
+    assert summary["coverage"]["succeeded"] == [agent] and summary["coverage"]["ratio"] == 1.0
 
 
 async def test_supervisor_accepts_all_outputs_together() -> None:
-    outputs = {name: await make() for name, make in RUNS.items()}
-    inp = SupervisorInput(
-        security=outputs["technical"].security,
-        company_name="Example Co",
-        fundamental=outputs["fundamental"],
-        technical=outputs["technical"],
-        news=outputs["news_sentiment"],
-        risk=outputs["risk"],
-    )
-    result = await SupervisorAgent(None).run(inp)
-    doc = assert_valid("supervisor.output.schema.json", result)
-    assert sorted(doc["coverage"]["succeeded"]) == sorted(RUNS)
-    themes = {g["theme"] for g in doc["themes"]}
-    assert themes <= {"financial_health", "price_trend_momentum", "news_events", "risk"}
+    doc = hand_off({name: await make() for name, make in RUNS.items()})
+    assert_valid("consolidated_research.schema.json", doc)
+    assert doc.overall_status == "completed"
+    summary = assert_valid("report_summary.schema.json", await write_summary(doc, None))
+    assert sorted(summary["coverage"]["succeeded"]) == sorted(RUNS)
 
 
 def test_schema_dir_is_docs_schemas() -> None:

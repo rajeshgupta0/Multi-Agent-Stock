@@ -16,8 +16,9 @@ from pydantic import BaseModel
 from app.agents.fundamental.schemas import FundamentalInput, FundamentalOutput
 from app.agents.news_sentiment.schemas import NewsSentimentInput, NewsSentimentOutput
 from app.agents.risk.schemas import RiskInput, RiskOutput
-from app.agents.supervisor.schemas import SupervisorInput, SupervisorOutput
 from app.agents.technical.schemas import TechnicalInput, TechnicalOutput
+from app.reports.summary import ReportSummary
+from app.supervisor.consolidate import ConsolidatedResearch
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "docs" / "schemas"
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
@@ -27,7 +28,11 @@ CONTRACTS: dict[str, tuple[type[BaseModel], type[BaseModel]]] = {
     "technical": (TechnicalInput, TechnicalOutput),
     "news_sentiment": (NewsSentimentInput, NewsSentimentOutput),
     "risk": (RiskInput, RiskOutput),
-    "supervisor": (SupervisorInput, SupervisorOutput),
+}
+# Not agents: the Supervisor's hand-off to the report module, and the summary written from it.
+DOCUMENTS: dict[str, type[BaseModel]] = {
+    "consolidated_research": ConsolidatedResearch,
+    "report_summary": ReportSummary,
 }
 
 
@@ -36,13 +41,17 @@ def schema_for(model: type[BaseModel]) -> dict[str, object]:
     return {"$schema": DRAFT, **model.model_json_schema(mode="serialization")}
 
 
+def _render(model: type[BaseModel]) -> str:
+    return json.dumps(schema_for(model), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
 def rendered() -> dict[str, str]:
     out: dict[str, str] = {}
     for agent, (inp, outp) in CONTRACTS.items():
-        for kind, model in (("input", inp), ("output", outp)):
-            out[f"{agent}.{kind}.schema.json"] = (
-                json.dumps(schema_for(model), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-            )
+        out[f"{agent}.input.schema.json"] = _render(inp)
+        out[f"{agent}.output.schema.json"] = _render(outp)
+    for name, model in DOCUMENTS.items():
+        out[f"{name}.schema.json"] = _render(model)
     return out
 
 

@@ -127,6 +127,27 @@ class CoverageSummary(BaseModel):
     ratio: float
 
 
+def _coverage(sup: dict[str, Any]) -> dict[str, Any] | None:
+    """From ConsolidatedResearch.agent_status, or the `coverage` block of tasks stored before
+    Module 7. Agent names follow the stored outputs ("news_sentiment")."""
+    if cov := sup.get("coverage"):
+        return {k: cov.get(k) for k in ("succeeded", "failed", "ratio")}
+    status = {
+        ("news_sentiment" if a == "news" else a): s
+        for a, s in (sup.get("agent_status") or {}).items()
+        if s != "skipped"
+    }
+    if not status:
+        return None
+    names = [n for n in ("fundamental", "technical", "news_sentiment", "risk") if n in status]
+    ok = [n for n in names if status[n] == "completed"]
+    return {
+        "succeeded": ok,
+        "failed": [n for n in names if n not in ok],
+        "ratio": round(len(ok) / len(names), 4),
+    }
+
+
 class ResearchTaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -153,10 +174,9 @@ class ResearchTaskOut(BaseModel):
             if isinstance(data, dict)
             else getattr(data, "supervisor_output", None)
         )
-        cov = (sup or {}).get("coverage") if isinstance(sup, dict) else None
-        if not cov:
+        summary = _coverage(sup) if isinstance(sup, dict) else None
+        if not summary:
             return data
-        summary = {k: cov.get(k) for k in ("succeeded", "failed", "ratio")}
         if isinstance(data, dict):
             return {**data, "coverage": summary}
         values = {

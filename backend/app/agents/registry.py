@@ -21,7 +21,6 @@ BUILTIN_AGENT_MODULES = (
     "app.agents.technical.agent",
     "app.agents.news_sentiment.agent",
     "app.agents.risk.agent",
-    "app.agents.supervisor.agent",
 )
 _loaded = False
 

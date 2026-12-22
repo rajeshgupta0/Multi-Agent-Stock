@@ -1,11 +1,14 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { ApiError } from '@/api/client'
 import {
+  getResearchSummary,
   rerunResearch,
   TERMINAL_STATUSES,
+  type ResearchConflict,
   type ResearchTaskDetail,
+  type SupervisorAgent,
   type ThemedFinding,
 } from '@/api/research'
 import { deleteResearchTask } from '@/api/userData'
@@ -30,17 +33,22 @@ const STAGE_LABEL: Record<StageName, string> = {
   technical: 'Technical',
   news_sentiment: 'News',
   risk: 'Risk',
-  synthesis: 'Synthesis',
+  synthesis: 'Consolidation',
 }
 const STAGE_STYLE: Record<StageStatus, string> = {
-  pending: 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400',
+  pending:
+    'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400',
   running:
     'border-sky-400 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-100',
+  retrying:
+    'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100',
   completed:
     'border-emerald-400 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100',
   partial:
     'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100',
   failed:
+    'border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
+  unavailable:
     'border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
   timeout:
     'border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
@@ -50,9 +58,11 @@ const STAGE_STYLE: Record<StageStatus, string> = {
 const STATUS_TEXT: Record<StageStatus, string> = {
   pending: 'Waiting',
   running: 'Running…',
+  retrying: 'Retrying…',
   completed: 'Done',
   partial: 'Done with gaps',
   failed: 'Failed',
+  unavailable: 'Not available',
   timeout: 'Timed out',
   skipped: 'Skipped',
 }
@@ -70,7 +80,7 @@ function Stage({ name, stage }: { name: StageName; stage: StageProgress | undefi
       className={`min-w-[8rem] rounded-lg border px-3 py-2 text-sm ${STAGE_STYLE[status]}`}
     >
       <p className="flex items-center gap-1.5 font-medium">
-        {status === 'running' && <Spinner />}
+        {(status === 'running' || status === 'retrying') && <Spinner />}
         {STAGE_LABEL[name]}
       </p>
       <p className="text-xs">
@@ -177,10 +187,71 @@ function FindingCard({
   )
 }
 
+const SUPERVISOR_AGENT_LABEL: Record<SupervisorAgent, string> = {
+  fundamental: AGENT_LABEL.fundamental,
+  technical: AGENT_LABEL.technical,
+  news: AGENT_LABEL.news_sentiment,
+  risk: AGENT_LABEL.risk,
+}
+const CONFLICT_TYPE: Record<ResearchConflict['type'], string> = {
+  divergent_signals: 'Divergent signals',
+  contradiction: 'Contradiction',
+  data_conflict: 'Sources disagree',
+}
+
+function Conflicts({ conflicts }: { conflicts: ResearchConflict[] }) {
+  if (conflicts.length === 0) {
+    return <p className="text-sm text-slate-600 dark:text-slate-400">No conflicts were detected.</p>
+  }
+  return (
+    <ul className="space-y-3" data-testid="conflicts">
+      {conflicts.map((c) => (
+        <li key={c.id} className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            {CONFLICT_TYPE[c.type]} · {c.severity} attention
+          </p>
+          <ul className="mt-1.5 grid gap-2 sm:grid-cols-2">
+            {[c.finding_a, c.finding_b, ...c.other_findings].map((side, i) => (
+              <li key={i} className="rounded bg-slate-50 p-2 text-sm dark:bg-slate-800/50">
+                {side.statement}{' '}
+                <span className="text-xs text-slate-600 dark:text-slate-400">
+                  ({SUPERVISOR_AGENT_LABEL[side.agent]})
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
+            {c.needs_attention_because}
+          </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Results({ task }: { task: ResearchTaskDetail }) {
-  const sup = task.supervisor_output
   const { exchange, symbol } = task.security
-  if (!sup) return null
+  const {
+    data: sup,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['research-summary', task.task_id],
+    queryFn: () => getResearchSummary(task.task_id),
+    staleTime: Infinity, // stored once per finished task
+  })
+  if (isPending) return <Spinner label="Loading results" />
+  if (isError) {
+    return (
+      <div className="space-y-2">
+        <Alert>Could not load the results of this run.</Alert>
+        <Button variant="secondary" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      </div>
+    )
+  }
   return (
     <>
       <Card title="Executive summary">
@@ -194,32 +265,30 @@ function Results({ task }: { task: ResearchTaskDetail }) {
         </p>
       </Card>
 
-      {sup.coverage && (
-        <Card title="Agent coverage">
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="coverage">
-            {sup.coverage.agents
-              .filter((a) => a.requested)
-              .map((a) => (
-                <li
-                  key={a.agent}
-                  className="rounded-md border border-slate-200 p-2 text-sm dark:border-slate-800"
+      <Card title="Agent coverage">
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="coverage">
+          {sup.coverage.agents
+            .filter((a) => a.requested)
+            .map((a) => (
+              <li
+                key={a.agent}
+                className="rounded-md border border-slate-200 p-2 text-sm dark:border-slate-800"
+              >
+                <Link
+                  to={stockPath(exchange, symbol, AGENT_TAB[a.agent])}
+                  className="font-medium hover:underline"
                 >
-                  <Link
-                    to={stockPath(exchange, symbol, AGENT_TAB[a.agent])}
-                    className="font-medium hover:underline"
-                  >
-                    {AGENT_LABEL[a.agent]}
-                  </Link>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    {a.status}
-                    {a.duration_ms != null && ` · ${duration(a.duration_ms)}`}
-                  </p>
-                  {a.error && <p className="text-xs text-red-700 dark:text-red-300">{a.error}</p>}
-                </li>
-              ))}
-          </ul>
-        </Card>
-      )}
+                  {AGENT_LABEL[a.agent]}
+                </Link>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {a.status}
+                  {a.duration_ms != null && ` · ${duration(a.duration_ms)}`}
+                </p>
+                {a.error && <p className="text-xs text-red-700 dark:text-red-300">{a.error}</p>}
+              </li>
+            ))}
+        </ul>
+      </Card>
 
       {sup.themes.map((t) => (
         <Card key={t.theme} title={t.label}>
@@ -240,71 +309,17 @@ function Results({ task }: { task: ResearchTaskDetail }) {
       ))}
 
       <Card title="Conflicting signals">
-        {sup.cross_agent_conflicts.length === 0 && sup.news_conflicts.length === 0 ? (
-          <p className="text-sm text-slate-600 dark:text-slate-400">No conflicts were detected.</p>
-        ) : (
-          <div className="space-y-4">
-            {sup.cross_agent_conflicts.length > 0 && (
-              <table className="w-full text-left text-sm" data-testid="cross-conflicts">
-                <thead>
-                  <tr className="text-xs text-slate-600 dark:text-slate-400">
-                    <th scope="col" className="w-1/2 py-1 pr-3">
-                      Finding A (agent)
-                    </th>
-                    <th scope="col" className="w-1/2 py-1">
-                      Finding B (agent)
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sup.cross_agent_conflicts.map((c) => (
-                    <tr
-                      key={c.rule_id}
-                      className="border-t border-slate-100 align-top dark:border-slate-800"
-                    >
-                      <td className="py-2 pr-3">
-                        {c.finding_a.statement}{' '}
-                        <span className="text-xs text-slate-600 dark:text-slate-400">({c.finding_a.agent})</span>
-                      </td>
-                      <td className="py-2">
-                        {c.finding_b.statement}{' '}
-                        <span className="text-xs text-slate-600 dark:text-slate-400">({c.finding_b.agent})</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {sup.news_conflicts.map((c) => (
-              <table key={`${c.cluster_id}-${c.field}`} className="w-full text-left text-sm">
-                <caption className="text-left text-xs text-slate-600 dark:text-slate-400">
-                  {c.field} — “{c.event_title}”
-                </caption>
-                <tbody>
-                  {c.values_by_source.map((v) => (
-                    <tr
-                      key={`${v.url}-${v.value}`}
-                      className="border-t border-slate-100 dark:border-slate-800"
-                    >
-                      <td className="py-1">
-                        <a
-                          href={v.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline"
-                        >
-                          {v.source}
-                        </a>
-                      </td>
-                      <td className="py-1 font-medium">{v.value}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ))}
-          </div>
-        )}
+        <Conflicts conflicts={sup.conflicts} />
       </Card>
+      {sup.warnings.length > 0 && (
+        <Card title="Notes on this run">
+          <ul className="list-disc space-y-1 pl-5 text-sm" data-testid="run-warnings">
+            {sup.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </>
   )
 }
@@ -398,10 +413,10 @@ export function ResearchTaskPage() {
       {data.error && (
         <Alert kind={data.status === 'partial' ? 'info' : 'error'}>{data.error}</Alert>
       )}
-      {done && <Results task={data} />}
+      {(data.status === 'completed' || data.status === 'partial') && <Results task={data} />}
 
       <div className="flex flex-wrap gap-2">
-        {done && (
+        {done && data.status !== 'failed' && (
           <Link
             to={`/reports?task=${data.task_id}`}
             className="inline-flex items-center rounded-md bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"

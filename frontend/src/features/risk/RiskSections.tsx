@@ -15,6 +15,8 @@ import type {
   Scenario,
   SectorRiskAssessment,
   Uncertainty,
+  Severity,
+  VolatilityLabel,
 } from '@/api/agents'
 import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { formatDate, formatDateTime } from '@/lib/format'
@@ -26,7 +28,7 @@ const AGENT_LABEL: Record<string, string> = {
   risk: 'Risk',
 }
 
-const LEVEL_TONE: Record<string, BadgeTone> = {
+const LEVEL_TONE: Record<Severity | 'moderate' | VolatilityLabel, BadgeTone> = {
   high: 'danger',
   moderate: 'warning',
   medium: 'warning',
@@ -95,17 +97,15 @@ export function OverallRiskPanel({ overall }: { overall: OverallRisk }) {
 
 export function VolatilityPanel({ hv }: { hv: HistoricalVolatility }) {
   if (!hv.available)
-    return <p className="text-sm">Not available: {hv.reason ?? 'volatility could not be computed'}</p>
+    return (
+      <p className="text-sm">Not available: {hv.reason ?? 'volatility could not be computed'}</p>
+    )
   return (
     <div data-testid="volatility-panel" className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xl font-bold tabular-nums">{pct(hv.annualised_hv)}</span>
         <span className={muted}>annualised, {hv.n_returns} daily log returns</span>
-        {hv.label ? (
-          <Badge tone={LEVEL_TONE[hv.label]}>{hv.label}</Badge>
-        ) : (
-          <Badge>No label</Badge>
-        )}
+        {hv.label ? <Badge tone={LEVEL_TONE[hv.label]}>{hv.label}</Badge> : <Badge>No label</Badge>}
       </div>
       <p className="text-sm">
         {hv.label_basis === 'benchmark'
@@ -225,7 +225,9 @@ export function FinancialRisksPanel({ risks }: { risks: FinancialRisk[] }) {
                         {r.evidence.map((e, i) => (
                           <li key={`${e.metric}-${i}`}>
                             {e.metric.replace(/_/g, ' ')}:{' '}
-                            {typeof e.value === 'number' ? e.value.toLocaleString() : (e.value ?? 'n/a')}
+                            {typeof e.value === 'number'
+                              ? e.value.toLocaleString()
+                              : (e.value ?? 'n/a')}
                             {e.period && ` (${e.period})`}
                             {e.source && ` · ${e.source}`}
                             {e.retrieved_at && `, retrieved ${formatDateTime(e.retrieved_at)}`}
@@ -257,10 +259,7 @@ export function SectorRisksPanel({ sector }: { sector: SectorRiskAssessment }) {
         {sector.items.map((s) => {
           const supported = s.status === 'supported_by_news'
           return (
-            <li
-              key={s.id}
-              className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
-            >
+            <li key={s.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
               <p className="text-sm font-medium capitalize">
                 {s.category}{' '}
                 <Badge tone={supported ? 'warning' : 'neutral'}>
@@ -290,7 +289,11 @@ export function SectorRisksPanel({ sector }: { sector: SectorRiskAssessment }) {
 
 export function ConflictingFindingsPanel({ items }: { items: ConflictingFinding[] }) {
   if (items.length === 0)
-    return <p className="text-sm text-slate-600 dark:text-slate-400">No conflicting findings were detected.</p>
+    return (
+      <p className="text-sm text-slate-600 dark:text-slate-400">
+        No conflicting findings were detected.
+      </p>
+    )
   return (
     <ul className="space-y-3" data-testid="conflicting-findings">
       {items.map((c) => (
@@ -319,7 +322,7 @@ export function ConflictingFindingsPanel({ items }: { items: ConflictingFinding[
   )
 }
 
-const SCENARIO_TONE: Record<string, BadgeTone> = {
+const SCENARIO_TONE: Record<NonNullable<Scenario['kind']>, BadgeTone> = {
   positive: 'success',
   negative: 'danger',
   uncertain: 'warning',
@@ -335,8 +338,7 @@ export function ScenarioCards({ scenarios }: { scenarios: Scenario[] }) {
           className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
         >
           <p className="text-sm font-medium">
-            {s.title}{' '}
-            {s.kind && <Badge tone={SCENARIO_TONE[s.kind]}>{s.kind}</Badge>}
+            {s.title} {s.kind && <Badge tone={SCENARIO_TONE[s.kind]}>{s.kind}</Badge>}
           </p>
           <p className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-200">
             {s.label ?? 'Hypothetical scenario, not a forecast.'}
@@ -354,7 +356,9 @@ export function ScenarioCards({ scenarios }: { scenarios: Scenario[] }) {
               </ul>
             </details>
           )}
-          <p className={`mt-2 ${muted}`}>{s.method === 'llm' ? 'AI-written from the drivers' : 'Template'}</p>
+          <p className={`mt-2 ${muted}`}>
+            {s.method === 'llm' ? 'AI-written from the drivers' : 'Template'}
+          </p>
         </article>
       ))}
     </div>

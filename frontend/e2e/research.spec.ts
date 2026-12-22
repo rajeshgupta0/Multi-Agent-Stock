@@ -20,7 +20,7 @@ test('run full research, follow progress, open the report and download it', asyn
   // Live progress: the stepper lists every stage.
   const progress = page.getByRole('navigation', { name: 'Research progress' })
   await expect(progress).toBeVisible()
-  for (const stage of ['Data', 'Fundamental', 'Technical', 'News', 'Risk', 'Synthesis']) {
+  for (const stage of ['Data', 'Fundamental', 'Technical', 'News', 'Risk', 'Consolidation']) {
     await expect(progress).toContainText(stage)
   }
 

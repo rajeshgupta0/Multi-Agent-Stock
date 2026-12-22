@@ -1,5 +1,33 @@
 {
   "$defs": {
+    "AgentErrorEntry": {
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "attempt": {
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "message",
+        "attempt",
+        "at"
+      ],
+      "title": "AgentErrorEntry",
+      "type": "object"
+    },
     "ArticleOut": {
       "properties": {
         "cluster_id": {
@@ -342,6 +370,97 @@
         "label"
       ],
       "title": "ChartMarker",
+      "type": "object"
+    },
+    "CompanyProfileInfo": {
+      "properties": {
+        "country": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Country"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Industry"
+        },
+        "retrieved_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retrieved At"
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sector"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "website": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Website"
+        }
+      },
+      "title": "CompanyProfileInfo",
       "type": "object"
     },
     "ConfidenceComponent": {
@@ -1234,6 +1353,37 @@
         "confidence"
       ],
       "title": "Finding",
+      "type": "object"
+    },
+    "FindingSide": {
+      "properties": {
+        "agent": {
+          "enum": [
+            "fundamental",
+            "technical",
+            "news",
+            "risk"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "statement"
+      ],
+      "title": "FindingSide",
       "type": "object"
     },
     "FundamentalOutput": {
@@ -2526,6 +2676,91 @@
       "title": "Provenance",
       "type": "object"
     },
+    "ResearchConflict": {
+      "properties": {
+        "agents": {
+          "items": {
+            "enum": [
+              "fundamental",
+              "technical",
+              "news",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "finding_a": {
+          "$ref": "#/$defs/FindingSide"
+        },
+        "finding_b": {
+          "$ref": "#/$defs/FindingSide"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "needs_attention_because": {
+          "title": "Needs Attention Because",
+          "type": "string"
+        },
+        "other_findings": {
+          "items": {
+            "$ref": "#/$defs/FindingSide"
+          },
+          "title": "Other Findings",
+          "type": "array"
+        },
+        "reported_by": {
+          "items": {
+            "enum": [
+              "supervisor",
+              "risk",
+              "news"
+            ],
+            "type": "string"
+          },
+          "title": "Reported By",
+          "type": "array"
+        },
+        "severity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "divergent_signals",
+            "contradiction",
+            "data_conflict"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agents",
+        "topic",
+        "finding_a",
+        "finding_b",
+        "type",
+        "needs_attention_because",
+        "severity",
+        "reported_by"
+      ],
+      "title": "ResearchConflict",
+      "type": "object"
+    },
     "ReturnHistogram": {
       "properties": {
         "bin_edges": {
@@ -3564,6 +3799,63 @@
       "title": "SentimentAggregate",
       "type": "object"
     },
+    "SourceRecord": {
+      "properties": {
+        "as_of_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of Date"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        },
+        "used_by": {
+          "items": {
+            "enum": [
+              "fundamental",
+              "technical",
+              "news",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "title": "Used By",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "retrieved_at"
+      ],
+      "title": "SourceRecord",
+      "type": "object"
+    },
     "TechnicalConfig": {
       "additionalProperties": false,
       "description": "User-overridable parameters, each within bounds.",
@@ -3874,6 +4166,30 @@
       "title": "TimelinePoint",
       "type": "object"
     },
+    "UnavailableSection": {
+      "properties": {
+        "agent": {
+          "enum": [
+            "fundamental",
+            "technical",
+            "news",
+            "risk"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "reason"
+      ],
+      "title": "UnavailableSection",
+      "type": "object"
+    },
     "Uncertainty": {
       "properties": {
         "known": {
@@ -3998,30 +4314,94 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
     "agent_errors": {
       "additionalProperties": {
-        "type": "string"
+        "items": {
+          "$ref": "#/$defs/AgentErrorEntry"
+        },
+        "type": "array"
+      },
+      "propertyNames": {
+        "enum": [
+          "fundamental",
+          "technical",
+          "news",
+          "risk"
+        ]
       },
       "title": "Agent Errors",
       "type": "object"
     },
+    "agent_status": {
+      "additionalProperties": {
+        "enum": [
+          "pending",
+          "running",
+          "completed",
+          "retrying",
+          "failed",
+          "unavailable",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "propertyNames": {
+        "enum": [
+          "fundamental",
+          "technical",
+          "news",
+          "risk"
+        ]
+      },
+      "title": "Agent Status",
+      "type": "object"
+    },
     "analysis_period": {
-      "default": "1Y",
-      "enum": [
-        "1M",
-        "3M",
-        "6M",
-        "1Y",
-        "3Y",
-        "5Y"
-      ],
       "title": "Analysis Period",
       "type": "string"
     },
-    "company_name": {
-      "title": "Company Name",
+    "company": {
+      "title": "Company",
+      "type": "string"
+    },
+    "company_profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CompanyProfileInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "conflicts": {
+      "items": {
+        "$ref": "#/$defs/ResearchConflict"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Currency"
+    },
+    "data_snapshot": {
+      "additionalProperties": true,
+      "title": "Data Snapshot",
+      "type": "object"
+    },
+    "disclaimer": {
+      "default": "For research and educational purposes only. Not investment advice.",
+      "title": "Disclaimer",
       "type": "string"
     },
     "fundamental": {
@@ -4035,6 +4415,15 @@
       ],
       "default": null
     },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "market": {
+      "title": "Market",
+      "type": "string"
+    },
     "news": {
       "anyOf": [
         {
@@ -4046,18 +4435,48 @@
       ],
       "default": null
     },
-    "requested_agents": {
+    "overall_status": {
+      "enum": [
+        "completed",
+        "partial",
+        "failed"
+      ],
+      "title": "Overall Status",
+      "type": "string"
+    },
+    "provenance": {
       "items": {
+        "$ref": "#/$defs/SourceRecord"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "retry_count": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "propertyNames": {
         "enum": [
           "fundamental",
           "technical",
-          "news_sentiment",
+          "news",
           "risk"
-        ],
-        "type": "string"
+        ]
       },
-      "title": "Requested Agents",
-      "type": "array"
+      "title": "Retry Count",
+      "type": "object"
     },
     "risk": {
       "anyOf": [
@@ -4070,8 +4489,9 @@
       ],
       "default": null
     },
-    "security": {
-      "$ref": "#/$defs/SecurityRef"
+    "task_id": {
+      "title": "Task Id",
+      "type": "string"
     },
     "technical": {
       "anyOf": [
@@ -4083,12 +4503,36 @@
         }
       ],
       "default": null
+    },
+    "ticker": {
+      "title": "Ticker",
+      "type": "string"
+    },
+    "unavailable_sections": {
+      "items": {
+        "$ref": "#/$defs/UnavailableSection"
+      },
+      "title": "Unavailable Sections",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
     }
   },
   "required": [
-    "security",
-    "company_name"
+    "task_id",
+    "company",
+    "ticker",
+    "market",
+    "currency",
+    "analysis_period",
+    "generated_at",
+    "overall_status"
   ],
-  "title": "SupervisorInput",
+  "title": "ConsolidatedResearch",
   "type": "object"
 }

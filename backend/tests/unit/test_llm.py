@@ -217,7 +217,7 @@ async def test_narrate_falls_back_when_llm_errors() -> None:
 
 def test_every_prompt_states_the_rules() -> None:
     names = available_prompts()
-    assert set(names) == {"fundamental", "technical", "news", "risk", "supervisor"}
+    assert set(names) == {"fundamental", "technical", "news", "risk", "report"}
     for name in names:
         text = load_prompt(name)
         assert "<!--" not in text

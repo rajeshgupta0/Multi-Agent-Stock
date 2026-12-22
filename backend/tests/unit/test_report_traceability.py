@@ -9,8 +9,10 @@ at its JSON pointer in that agent's stored output. No other numeric field may ap
 
 from __future__ import annotations
 
+import inspect
 import uuid
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -33,22 +35,26 @@ from app.agents.news_sentiment.schemas import (
 )
 from app.agents.risk.schemas import (
     ConfidenceComponent,
-    CrossAgentConflict,
+    ConflictFinding,
+    ConflictingFinding,
     DataConfidence,
     DrawdownChart,
     DrawdownInfo,
-    Evidence,
     RiskFlag,
     RiskOutput,
     Scenario,
 )
-from app.agents.supervisor.agent import SupervisorAgent
-from app.agents.supervisor.schemas import SupervisorInput
 from app.agents.technical.schemas import ChartData, MethodologyEntry, TechnicalOutput
 from app.core.markets import Exchange
 from app.reports.builder import build_report, fmt
+from app.reports.legacy import consolidated_from_legacy, is_consolidated
 from app.reports.model import Image, Num, Report
 from app.reports.render import to_html, to_json, to_markdown
+from app.reports.summary import write_summary
+from app.supervisor.conflicts import detect_conflicts
+from app.supervisor.consolidate import ConsolidatedResearch, consolidate
+from app.supervisor.progress import AGENT_STAGE
+from app.supervisor.validation import OUTPUT_MODELS
 
 SEC = SecurityRef(symbol="INFY", exchange=Exchange.NSE, currency="INR")
 BASE: dict[str, Any] = {"agent_version": "1", "security": SEC, "analysis_period": "1Y"}
@@ -207,12 +213,15 @@ def outputs() -> dict[str, Any]:
                 detail="-40.4%",
             )
         ],
-        cross_agent_conflicts=[
-            CrossAgentConflict(
-                rule_id="trend_up_vs_profit_down",
-                title="t",
-                finding_a=Evidence(agent="technical", statement="Trend up"),
-                finding_b=Evidence(agent="fundamental", statement="Profit down"),
+        conflicting_findings=[
+            ConflictingFinding(
+                id="trend_up_vs_profit_down",
+                agents=["technical", "fundamental"],
+                topic="t",
+                finding_a=ConflictFinding(agent="technical", statement="Trend up"),
+                finding_b=ConflictFinding(agent="fundamental", statement="Profit down"),
+                type="divergent_signals",
+                why_it_matters="Different aspects disagree.",
             )
         ],
         scenarios=[
@@ -243,42 +252,50 @@ def outputs() -> dict[str, Any]:
     }
 
 
-async def supervisor(stored: dict[str, Any]) -> dict[str, Any]:
-    x = SupervisorInput(
-        security=SEC,
-        company_name="Infosys Limited",
-        fundamental=stored["fundamental"],
-        technical=stored["technical"],
-        news=stored["news_sentiment"],
-        risk=stored["risk"],
-    )
-    return (await SupervisorAgent(None).run(x)).model_dump(mode="json")
+def research(stored: dict[str, Any], errors: dict[str, str] | None = None) -> ConsolidatedResearch:
+    """What the Supervisor hands over for these outputs; agents in `errors` are unavailable."""
+    errors = errors or {}
+    models: list[Any] = [
+        None if a in errors else OUTPUT_MODELS[a].model_validate(stored[name])
+        for a, name in AGENT_STAGE.items()
+    ]
+    state: Any = {
+        "task_id": "t-1",
+        "analysis_period": "1Y",
+        "security": {
+            "symbol": "INFY",
+            "name": "Infosys Limited",
+            "exchange": "NSE",
+            "currency": "INR",
+        },
+        "agent_status": {a: "unavailable" if a in errors else "completed" for a in AGENT_STAGE},
+        "errors": {
+            a: [{"kind": "transient", "message": msg, "attempt": 3, "at": NOW.isoformat()}]
+            for a, msg in errors.items()
+        },
+        **{f"{a}_result": stored[name] for a, name in AGENT_STAGE.items()},
+        "conflicts": [c.model_dump(mode="json") for c in detect_conflicts(*models)],
+        "company_profile": {
+            "sector": "Technology",
+            "industry": "IT Services",
+            "website": "https://www.infosys.com",
+        },
+        "data_snapshot": {"prices": {"bars": 245}},
+    }
+    return consolidate(state)
 
 
 def fake_chart(kind: str, data: dict[str, Any]) -> Image:
     return Image(title=kind, alt=f"{kind} chart", data_uri="data:image/png;base64,AAAA")
 
 
-def build(stored: dict[str, Any], sup: dict[str, Any]) -> Report:
+async def build(doc: ConsolidatedResearch) -> Report:
     return build_report(
-        task_id="t-1",
-        company="Infosys Limited",
-        symbol="INFY",
-        exchange="NSE",
-        currency="INR",
-        analysis_period="1Y",
-        status="completed",
+        research=doc,
+        summary=await write_summary(doc, None),
         created_at=NOW,
         completed_at=NOW,
         prepared_for="Alice Example",
-        profile={
-            "sector": "Technology",
-            "industry": "IT Services",
-            "website": "https://www.infosys.com",
-        },
-        agent_outputs=stored,
-        supervisor_output=sup,
-        data_snapshot={"prices": {"bars": 245}},
         charts=fake_chart,
         now=NOW,
     )
@@ -310,17 +327,15 @@ def walk(node: Any, path: str = "") -> list[tuple[str, Any]]:
 
 
 @pytest.fixture
-async def report_and_outputs() -> tuple[Report, dict[str, Any], dict[str, Any]]:
+async def report_and_outputs() -> tuple[Report, dict[str, Any]]:
     stored = outputs()
-    sup = await supervisor(stored)
-    return build(stored, sup), stored, sup
+    return await build(research(stored)), stored
 
 
 async def test_every_number_in_the_report_traces_to_a_stored_value(
-    report_and_outputs: tuple[Report, dict[str, Any], dict[str, Any]],
+    report_and_outputs: tuple[Report, dict[str, Any]],
 ) -> None:
-    report, stored, sup = report_and_outputs
-    docs = {**stored, "supervisor": sup}
+    report, docs = report_and_outputs
     dump = report.model_dump(mode="json")
     nums = 0
     for path, item in walk(dump):
@@ -342,9 +357,9 @@ async def test_every_number_in_the_report_traces_to_a_stored_value(
 
 
 async def test_report_has_every_section_and_sources(
-    report_and_outputs: tuple[Report, dict[str, Any], dict[str, Any]],
+    report_and_outputs: tuple[Report, dict[str, Any]],
 ) -> None:
-    report, _, _ = report_and_outputs
+    report, _ = report_and_outputs
     assert [s.id for s in report.sections] == [
         "summary",
         "profile",
@@ -369,8 +384,8 @@ async def test_report_has_every_section_and_sources(
     assert unavailable and all(n.display == "Not available" for n in unavailable)
 
 
-async def test_renderers(report_and_outputs: tuple[Report, dict[str, Any], dict[str, Any]]) -> None:
-    report, stored, _ = report_and_outputs
+async def test_renderers(report_and_outputs: tuple[Report, dict[str, Any]]) -> None:
+    report, stored = report_and_outputs
     html = to_html(report)
     assert html.startswith("<!DOCTYPE html>")
     for title in (
@@ -394,20 +409,72 @@ async def test_renderers(report_and_outputs: tuple[Report, dict[str, Any], dict[
     assert '"report"' in raw and '"outputs"' in raw
 
 
-def test_html_escapes_untrusted_text() -> None:
+async def test_html_escapes_untrusted_text() -> None:
     stored = outputs()
     stored["news_sentiment"]["articles"][0]["headline"] = "<script>alert(1)</script>"
-    report = build(
-        stored,
-        {
-            **{
-                "agent_name": "supervisor",
-                "agent_version": "1",
-                "security": SEC.model_dump(mode="json"),
-                "analysis_period": "1Y",
-            }
-        },
-    )
-    html = to_html(report)
+    html = to_html(await build(research(stored)))
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
+
+
+async def test_conflicts_show_both_findings_once(
+    report_and_outputs: tuple[Report, dict[str, Any]],
+) -> None:
+    md = to_markdown(report_and_outputs[0])
+    assert md.count("Trend up (Technical)") == 1 and "Profit down (Fundamental)" in md
+
+
+@pytest.mark.parametrize(
+    ("agent", "section"),
+    [
+        ("fundamental", "fundamental"),
+        ("technical", "technical"),
+        ("news", "news"),
+        ("risk", "risk"),
+    ],
+)
+async def test_unavailable_section_says_why(agent: str, section: str) -> None:
+    report = await build(research(outputs(), {agent: "timed out (TimeoutError)"}))
+    [s] = [s for s in report.sections if s.id == section]
+    assert s.paragraphs == ["Not available: timed out (TimeoutError)"]
+    assert s.tables == [] and s.images == []
+    assert report.cover.status == "partial"
+    assert "Not available: timed out (TimeoutError)" in to_html(report)
+
+
+def test_reports_read_only_the_consolidated_research() -> None:
+    """The builder gets no agent output, provider or database access of its own."""
+    params = set(inspect.signature(build_report).parameters)
+    assert params == {
+        "research",
+        "summary",
+        "created_at",
+        "completed_at",
+        "prepared_for",
+        "charts",
+        "now",
+    }
+
+
+async def test_tasks_stored_before_module_7_still_open() -> None:
+    task = SimpleNamespace(
+        task_id="t-0",
+        security=SimpleNamespace(
+            name="Infosys Limited", symbol="INFY", exchange="NSE", currency="INR"
+        ),
+        analysis_period="1Y",
+        requested_agents=["fundamental", "technical", "news", "risk"],
+        agent_outputs={k: v for k, v in outputs().items() if k != "technical"},
+        supervisor_output={
+            "executive_summary": "old",
+            "coverage": {"agents": [{"agent": "technical", "error": "timed out after 120 s"}]},
+        },
+        data_snapshot_ids={},
+        completed_at=NOW,
+        created_at=NOW,
+    )
+    assert not is_consolidated(task.supervisor_output)
+    doc = consolidated_from_legacy(task)  # type: ignore[arg-type]
+    assert doc.overall_status == "partial"
+    assert doc.unavailable_reason("technical") == "timed out after 120 s"
+    assert "Not available: timed out after 120 s" in to_markdown(await build(doc))

@@ -609,8 +609,12 @@ async def test_llm_scenario_phrasing_is_validated() -> None:
 
 def vol(label: str | None) -> HistoricalVolatility:
     return HistoricalVolatility(
-        available=True, annualised_hv=30.0, n_returns=250, label=label, label_reason="test"
-    )  # type: ignore[arg-type]
+        available=True,
+        annualised_hv=30.0,
+        n_returns=250,
+        label=label,  # type: ignore[arg-type]
+        label_reason="test",
+    )
 
 
 def mdd(level: str | None) -> MaximumDrawdown:

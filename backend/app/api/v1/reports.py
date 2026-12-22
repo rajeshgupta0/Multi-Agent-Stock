@@ -15,6 +15,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.reports import service
 from app.reports.model import ReportFormat
+from app.reports.summary import ReportSummary
 from app.schemas.securities import SecuritySummary
 
 router = APIRouter(tags=["reports"])
@@ -53,6 +54,16 @@ async def get_report(
             "X-Report-Generated-At": row.created_at.isoformat() if row.created_at else "",
         },
     )
+
+
+@router.get("/research/{task_id}/summary", response_model=ReportSummary)
+async def get_summary(
+    task_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ReportSummary:
+    """Executive summary, themed findings, coverage and conflicts of a finished task."""
+    return await service.get_or_create_summary(db, user, task_id)
 
 
 class ReportOut(BaseModel):

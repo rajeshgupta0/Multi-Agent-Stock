@@ -109,6 +109,8 @@ class Settings(BaseSettings):
     AGENT_TIMEOUT_SECONDS: float = Field(default=120.0, gt=0)  # per agent attempt
     # Wait before retry 1, 2, ... (the last value repeats). Comma-separated seconds.
     SUPERVISOR_BACKOFF_SECONDS: str = "1,3"
+    # LangGraph checkpoints of a running task. "postgres" needs: pip install -e ".[checkpoint]"
+    SUPERVISOR_CHECKPOINTER: Literal["memory", "postgres", "none"] = "memory"
 
     @field_validator("JWT_SECRET")
     @classmethod

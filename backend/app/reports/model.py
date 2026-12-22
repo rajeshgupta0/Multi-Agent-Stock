@@ -21,7 +21,7 @@ REPORT_FORMATS: tuple[ReportFormat, ...] = ("html", "pdf", "md", "json")
 class Num(BaseModel):
     value: float | None
     unit: str | None = None
-    agent: str  # fundamental | technical | news_sentiment | risk | supervisor
+    agent: str  # fundamental | technical | news_sentiment | risk
     metric: str | None = None  # MetricValue.name in that agent's output
     path: str | None = None  # JSON pointer into the agent's stored output (when not a metric)
     display: str  # formatted for people; "Not available" when value is None

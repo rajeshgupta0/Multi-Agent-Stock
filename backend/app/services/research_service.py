@@ -9,11 +9,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.agents.supervisor.orchestrator import initial_progress
 from app.core.markets import AGENT_NAMES
 from app.models.security import Security
 from app.models.user_data import AgentRun, ResearchTask
 from app.services.user_data_service import get_research
+from app.supervisor.progress import initial_progress
 
 ACTIVE = ("queued", "running")
 

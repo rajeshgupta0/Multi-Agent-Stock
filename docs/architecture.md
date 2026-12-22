@@ -9,8 +9,10 @@ _Status: skeleton. Filled in as modules land._
 - **Backend** (`backend/app/`): FastAPI under `/api/v1`. Routers stay thin; business logic lives
   in `services/`; data sources sit behind provider interfaces in `providers/`.
 - **Database**: PostgreSQL 16 through async SQLAlchemy 2.0 + asyncpg; schema managed by Alembic.
-- **Agents** (`backend/app/agents/<agent>/`): Fundamental, Technical, News & Sentiment, Risk, and
-  a Supervisor. Each has Pydantic input/output models in `schemas.py`.
+- **Agents** (`backend/app/agents/<agent>/`): Fundamental, Technical, News & Sentiment and
+  Risk. Each has Pydantic input/output models in `schemas.py`.
+- **Supervisor** (`backend/app/supervisor/`): the LangGraph workflow that runs the agents, retries,
+  records conflicts and hands one `ConsolidatedResearch` to **Reports** (`backend/app/reports/`).
 - **LLM client** (`backend/app/llm/`): provider-agnostic, configured by `LLM_PROVIDER` /
   `LLM_MODEL` / `LLM_API_KEY`. It only explains numbers computed in Python.
 

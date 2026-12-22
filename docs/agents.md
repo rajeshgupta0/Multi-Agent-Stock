@@ -1,14 +1,14 @@
 # Agents
 
-_Status: the shared foundation and the Fundamental and Technical agents are built._
-
-| Agent | Package | Status |
+| Agent | Package | Endpoint |
 | --- | --- | --- |
-| Fundamental | `backend/app/agents/fundamental/` | built: `POST /api/v1/agents/fundamental/run` |
-| Technical | `backend/app/agents/technical/` | built: `POST /api/v1/agents/technical/run` |
-| News & Sentiment | `backend/app/agents/news/` | not built |
-| Risk | `backend/app/agents/risk/` | not built |
-| Supervisor | `backend/app/agents/supervisor/` | not built |
+| Fundamental | `backend/app/agents/fundamental/` | `POST /api/v1/agents/fundamental/run` |
+| Technical | `backend/app/agents/technical/` | `POST /api/v1/agents/technical/run` |
+| News & Sentiment | `backend/app/agents/news_sentiment/` | `POST /api/v1/agents/news/run` |
+| Risk | `backend/app/agents/risk/` | `POST /api/v1/agents/risk/run` |
+
+The Supervisor (`backend/app/supervisor/`) is not an agent: it is the LangGraph workflow that
+runs these four (`POST /api/v1/research`). See "LangGraph Supervisor" below.
 
 ## The contract
 
@@ -271,3 +271,83 @@ RSI and MACD entries (`ok`, or `insufficient_data` with a reason) and a trend (o
 trend_slope); News needs articles (or a data gap explaining none), each with source_name, url and
 published_at; Risk needs historical_volatility and maximum_drawdown (value or explained null) and
 exactly 3 scenarios. A `partial` output is valid with a warning.
+
+## LangGraph Supervisor: the workflow (Module 7)
+
+Diagram: [supervisor-workflow.md](supervisor-workflow.md) (generated from the code).
+
+### Design decision: why three agents in parallel and Risk after them
+
+- Fundamental, Technical and News are **independent**: none reads another's output. Running them
+  in parallel makes the wait as long as the slowest one, not the sum of all three.
+- Risk **depends** on them: Module 6 requires it to compare their findings. So it runs **after**
+  their outputs are validated, with whatever is available.
+- An agent that is unavailable is passed to Risk as `None`, and Risk reports the gap. Nothing is
+  filled in.
+
+### Nodes
+
+| Node | What it does |
+| --- | --- |
+| `understand_request` | Checks the market, resolves the company with the search service, sets each agent to `pending` or `skipped`. Not resolved: `failed` with the reason, no agent runs. |
+| `fundamental_analysis`, `technical_analysis`, `news_analysis` | One attempt: runner + timeout + validation. Never raises; a failure is recorded in `errors`. |
+| `validate_results` | Join: waits for all three, records the validation summary and partial-output warnings. |
+| `retry_failed_agents` | Waits the backoff and re-runs only the agents that can still be retried, concurrently. |
+| `mark_unavailable` | Limit reached or not retryable: `unavailable`, result `None`, one warning. |
+| `risk_analysis` | Same attempt logic; loops back to itself for its own retries. |
+| `identify_conflicts` | Compares the structured outputs (rules below). |
+| `prepare_consolidated_output` | Builds `ConsolidatedResearch`. |
+
+All three analysis branches are always started, because a LangGraph join waits for every branch in
+its list. The node of an agent that was not requested returns at once without calling it.
+
+The retry limits bound both loops. `recursion_limit` (25) is only a safety net: the longest legal
+run is `7 + 3 x SUPERVISOR_MAX_RETRIES` steps, 22 at the largest allowed setting (5). Invalid and
+empty outputs share one retry.
+
+**Overall status**: `completed` when every requested agent is valid, `partial` when at least one is
+unavailable and at least one is valid, `failed` when none is valid. Agents the user did not request
+count neither way and are listed as "not requested".
+
+### Data stage
+
+Before the graph starts, `data_stage.py` loads prices, profile and statements through the Module 2
+services. The parallel agents then read stored rows instead of each calling the providers. The task
+stops here only when there is no price data and no statements and the provider answered; if the
+provider was down, the graph still runs so its retries apply.
+
+### Conflicts (`conflicts.py`)
+
+| Topic | Compared | Type |
+| --- | --- | --- |
+| `trend_vs_profitability` | trend vs direction of operating and net margin | divergent_signals |
+| `trend_vs_news` | trend vs aggregate sentiment beyond ±0.2 | divergent_signals |
+| `fundamentals_vs_news` | direction of revenue, net income and margins (at least 2 changed, all the same way) vs sentiment | divergent_signals |
+| news event fields | sources reporting different values for one event | data_conflict |
+| Risk agent findings | its own `conflicting_findings`, merged by agents + topic | as Risk labelled them |
+
+Different aspects that disagree are **divergent signals**. **Contradiction** is only for the same
+fact with two values. Both findings are always kept. If an agent is unavailable the run carries the
+warning "comparison not possible: <agent> unavailable" instead of a conflict.
+
+### Hand-off to the reports (Module 8)
+
+`ConsolidatedResearch` (`consolidate.py`, schema in `docs/schemas/consolidated_research.schema.json`)
+is stored in `research_tasks.supervisor_output` and is the report module's only input. It has no
+summary text. `app/reports/summary.py` writes the executive summary the first time it is needed
+(`GET /api/v1/research/{id}/summary` or the first report) and stores it in
+`research_tasks.report_summary`. A missing agent's section reads "Not available: <reason>".
+
+### Live progress and audit
+
+`service.py` consumes `graph.astream(stream_mode=["updates", "custom"])` and saves
+`research_tasks.progress` after each node update; the SSE endpoint sends every saved change. The
+`custom` events are needed because an update only arrives when a node *ends*: they report that an
+agent started or is being retried. `agent_runs` gets one row per **attempt**.
+
+### Checkpointer
+
+`SUPERVISOR_CHECKPOINTER` = `memory` (default), `postgres` or `none`, keyed by
+`thread_id = task_id`. `postgres` needs `pip install -e ".[checkpoint]"`; on Windows its driver does
+not work with the default event loop, so use it on Linux. Checkpoints are deleted when the run
+ends. An interrupted task is not resumed automatically; the user re-runs it.

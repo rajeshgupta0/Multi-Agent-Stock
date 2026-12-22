@@ -81,7 +81,15 @@ export type PreferencesInput = Omit<Preferences, 'updated_at' | 'onboarded_at'>
 export type StageName =
   'data' | 'fundamental' | 'technical' | 'news_sentiment' | 'risk' | 'synthesis'
 export type StageStatus =
-  'pending' | 'running' | 'completed' | 'partial' | 'failed' | 'timeout' | 'skipped'
+  | 'pending'
+  | 'running'
+  | 'retrying'
+  | 'completed'
+  | 'partial'
+  | 'failed'
+  | 'unavailable'
+  | 'timeout' // tasks run before the LangGraph Supervisor
+  | 'skipped'
 
 export interface StageProgress {
   status: StageStatus

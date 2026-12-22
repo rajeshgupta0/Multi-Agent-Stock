@@ -15,8 +15,6 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.supervisor.orchestrator import TERMINAL
-from app.agents.supervisor.queue import TaskQueue, get_task_queue
 from app.api.v1.deps import _bearer, get_current_user, research_limited
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
@@ -39,12 +37,14 @@ from app.schemas.research import (
 )
 from app.services import research_service, search_service, user_data_service
 from app.services.auth_service import get_user_by_id
+from app.supervisor.progress import TERMINAL
+from app.supervisor.queue import TaskQueue, get_task_queue
 
 router = APIRouter(prefix="/research", tags=["research"])
 
 POLL_SECONDS = 0.5
 HEARTBEAT_SECONDS = 15.0
-MAX_STREAM_SECONDS = 15 * 60
+MAX_STREAM_SECONDS = 20 * 60
 
 
 def _accepted(task: ResearchTask, created: bool) -> ResearchAccepted:
