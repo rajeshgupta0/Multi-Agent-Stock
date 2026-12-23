@@ -78,6 +78,8 @@ class TransformersFinbert:
 
 def finbert_unavailable_reason() -> str | None:
     settings = get_settings()
+    if settings.sentiment_engine == "llm":
+        return "FinBERT not used (SENTIMENT_ENGINE=llm)"
     if not settings.FINBERT_ENABLED:
         return "FinBERT disabled (FINBERT_ENABLED=false)"
     try:

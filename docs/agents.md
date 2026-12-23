@@ -224,6 +224,18 @@ formula and threshold: [calculations.md](calculations.md), "Risk metrics".
   prompt rules.
 - `tests/integration/test_agents_endpoint.py`: `/agents` listing and auth.
 
+## Checks on the agents' text and labels
+
+- `tests/unit/test_agent_text.py` compares every "above/below its average", RSI zone and MACD
+  sentence with the calculated values, on the stored INFY and AAPL prices and on generated series.
+- `python -m scripts.sentiment_accuracy` measures FinBERT on 24 hand-labelled headlines. Result:
+  24 of 24. The headlines are invented and deliberately clear, so real news will be harder; this
+  is a sanity check, not a benchmark.
+- `python -m scripts.check_links <task_id>` opens every source link of a report and stores the
+  result. Sites that refuse automated requests are "blocked", not "broken".
+- `app/reports/support_check.py` asks the LLM whether a cited article supports a statement. It is
+  labelled as an automated check and needs `LLM_API_KEY`.
+
 ## Running an agent on its own (runners)
 
 Every agent can be run without the Supervisor through one plain async function with the same
@@ -342,10 +354,10 @@ warning "comparison not possible: <agent> unavailable" instead of a conflict.
 
 ### Hand-off to the reports (Module 8)
 
-`ConsolidatedResearch` (`consolidate.py`, schema in `docs/schemas/consolidated_research.schema.json`)
+Report generation is the last node of the graph (`generate_report`). It runs only after the
+results are consolidated, and its failure keeps them. `ConsolidatedResearch` (`consolidate.py`, schema in `docs/schemas/consolidated_research.schema.json`)
 is stored in `research_tasks.supervisor_output` and is the report module's only input. It has no
-summary text. `app/reports/summary.py` writes the executive summary the first time it is needed
-(`GET /api/v1/research/{id}/summary` or the first report) and stores it in
+summary text. `app/reports/summary.py` writes the executive summary with the report and stores it in
 `research_tasks.report_summary`. A missing agent's section reads "Not available: <reason>".
 
 ### Live progress and audit
@@ -354,11 +366,11 @@ summary text. `app/reports/summary.py` writes the executive summary the first ti
 `research_tasks.progress` after each node update. `GET /api/v1/research/{id}/status` and the SSE
 stream both return the same status object, built from it by `progress.status_view`. The `custom`
 events are needed because an update only arrives when a node *ends*: they report that an agent
-started or is being retried. `agent_runs` gets one row per **attempt**.
+started or is being retried. `agent_results` gets one row per **attempt**.
 
 ### Checkpointer
 
 `SUPERVISOR_CHECKPOINTER` = `memory` (default), `postgres` or `none`, keyed by
 `thread_id = task_id`. `postgres` needs `pip install -e ".[checkpoint]"`; on Windows its driver does
 not work with the default event loop, so use it on Linux. Checkpoints are deleted when the run
-ends. An interrupted task is not resumed automatically; the user re-runs it.
+ends. An interrupted task is not resumed: it is marked as failed after 25 minutes and the user re-runs it.

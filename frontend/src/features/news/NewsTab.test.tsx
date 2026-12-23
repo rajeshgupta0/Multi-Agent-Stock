@@ -224,6 +224,7 @@ describe('news tab', () => {
     const card = screen.getByTestId('event-card')
     expect(card).toHaveTextContent('Media only')
     expect(card).toHaveTextContent('Conflicting reports')
+    expect(card).toHaveTextContent('Could not be verified')
     const user = userEvent.setup()
     await user.click(within(card).getByRole('button', { name: 'Show 2 sources' }))
     expect(within(card).getByRole('link', { name: 'Other Wire' })).toHaveAttribute(

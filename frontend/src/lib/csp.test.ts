@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import conf from '../../../deploy/nginx/security-headers.conf?raw'
+import vercel from '../../vercel.json'
 import { SPA_SECURITY_HEADERS, spaCsp } from './csp'
 
 describe('SPA content security policy', () => {
@@ -17,5 +18,11 @@ describe('SPA content security policy', () => {
     for (const [name, value] of Object.entries(SPA_SECURITY_HEADERS(null))) {
       expect(conf).toContain(`add_header ${name} "${value}" always;`)
     }
+  })
+
+  it('matches the Vercel headers, which also force HTTPS', () => {
+    const sent = Object.fromEntries((vercel.headers[0]?.headers ?? []).map((h) => [h.key, h.value]))
+    expect(sent).toMatchObject(SPA_SECURITY_HEADERS(null))
+    expect(sent['Strict-Transport-Security']).toContain('max-age=31536000')
   })
 })

@@ -85,7 +85,9 @@ export function MetricCard({ metric, title }: { metric: MetricValue | undefined;
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400">{title}</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400">
+          {title}
+        </p>
         {metric && (
           <span className="group relative">
             <button
@@ -110,7 +112,9 @@ export function MetricCard({ metric, title }: { metric: MetricValue | undefined;
       {missing ? (
         <div className="mt-1">
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Not available</p>
-          <p className="text-xs text-slate-600 dark:text-slate-400">{metric?.reason ?? 'Not computed.'}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {metric?.reason ?? 'Not computed.'}
+          </p>
         </div>
       ) : (
         <div className="mt-1">
@@ -155,7 +159,9 @@ function FlagsSection({ flags }: { flags: RiskFlag[] }) {
                     )}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">{f.detail}</p>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">Category: {f.category}</p>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    Category: {f.category}
+                  </p>
                 </li>
               ))}
             </ul>
@@ -190,11 +196,15 @@ function ConflictsTable({ output }: { output: RiskOutput }) {
           <tr key={c.rule_id} className="border-t border-slate-100 align-top dark:border-slate-800">
             <td className="py-2 pr-3">
               <p>{c.finding_a.statement}</p>
-              <p className="text-xs text-slate-600 dark:text-slate-400">({AGENT_LABEL[c.finding_a.agent]})</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                ({AGENT_LABEL[c.finding_a.agent]})
+              </p>
             </td>
             <td className="py-2">
               <p>{c.finding_b.statement}</p>
-              <p className="text-xs text-slate-600 dark:text-slate-400">({AGENT_LABEL[c.finding_b.agent]})</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                ({AGENT_LABEL[c.finding_b.agent]})
+              </p>
               <p className="mt-1 text-xs italic text-slate-600 dark:text-slate-400">{c.note}</p>
             </td>
           </tr>
@@ -215,11 +225,14 @@ export function RiskTab({
   symbol,
   period,
   onPeriodChange,
+  stored,
 }: {
   exchange: string
   symbol: string
   period: Period
-  onPeriodChange: (p: Period) => void
+  onPeriodChange?: (p: Period) => void
+  /** Show this stored output of a research run instead of running the agent. */
+  stored?: RiskOutput
 }) {
   const query = useQuery({
     queryKey: riskKey(exchange, symbol, period),
@@ -227,18 +240,21 @@ export function RiskTab({
     staleTime: RISK_STALE_MS,
     gcTime: RISK_STALE_MS,
     retry: false,
+    enabled: !stored,
   })
-  const out = query.data
+  const out = stored ?? query.data
   const byName = new Map((out?.metrics ?? []).map((m) => [m.name, m]))
   const dd = out?.drawdown
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodSelector value={period} onChange={onPeriodChange} />
-        <Button onClick={() => void query.refetch()} loading={query.isFetching}>
-          Run risk analysis
-        </Button>
+        {onPeriodChange && <PeriodSelector value={period} onChange={onPeriodChange} />}
+        {!stored && (
+          <Button onClick={() => void query.refetch()} loading={query.isFetching}>
+            Run risk analysis
+          </Button>
+        )}
       </div>
 
       {query.isFetching && (
@@ -257,7 +273,7 @@ export function RiskTab({
             : 'The risk analysis could not be run.'}
         </Alert>
       )}
-      {query.isPending && !query.isError && <Skeleton className="h-64 w-full" />}
+      {!stored && query.isPending && !query.isError && <Skeleton className="h-64 w-full" />}
 
       {out && (
         <>
@@ -346,7 +362,9 @@ export function RiskTab({
               </p>
             )}
             {out.benchmark.name && (
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Benchmark: {out.benchmark.name}</p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                Benchmark: {out.benchmark.name}
+              </p>
             )}
           </Card>
 
@@ -374,7 +392,9 @@ export function RiskTab({
             <FlagsSection
               flags={
                 out.financial_risks
-                  ? out.risk_flags.filter((f) => f.category !== 'financial' && f.category !== 'sector')
+                  ? out.risk_flags.filter(
+                      (f) => f.category !== 'financial' && f.category !== 'sector',
+                    )
                   : out.risk_flags
               }
             />

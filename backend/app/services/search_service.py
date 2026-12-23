@@ -27,6 +27,7 @@ from app.providers.base import (
 )
 from app.providers.registry import ProviderRegistry
 from app.schemas.securities import SearchResponse, SecurityMatchOut
+from app.services.provider_errors import provider_failure
 
 logger = structlog.get_logger(__name__)
 
@@ -175,11 +176,8 @@ async def search_securities(
         try:
             provided = await registry.search(q.text, exchanges)
         except ProviderUnavailableError as exc:
-            raise AppError(
-                503,
-                "PROVIDER_UNAVAILABLE",
-                "Market data providers are unavailable right now. Please try again shortly.",
-                details={"providers": exc.provider.split(",")},
+            raise provider_failure(
+                "Market data providers", exc.message, {"providers": exc.provider.split(",")}
             ) from exc
         except (ProviderNoDataError, ProviderNotSupportedError):
             provided = None
@@ -232,9 +230,7 @@ async def resolve_security(
     try:
         provided = await registry.search(ticker, frozenset({exchange}))
     except ProviderUnavailableError as exc:
-        raise AppError(
-            503, "PROVIDER_UNAVAILABLE", "Market data providers are unavailable right now."
-        ) from exc
+        raise provider_failure("Market data providers", exc.message) from exc
     except (ProviderNoDataError, ProviderNotSupportedError):
         provided = None
     exact = [m for m in (provided.data if provided else []) if m.symbol == ticker]

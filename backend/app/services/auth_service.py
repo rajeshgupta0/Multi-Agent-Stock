@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import structlog
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -196,6 +196,16 @@ async def update_profile(db: AsyncSession, user: User, *, full_name: str | None)
     await db.commit()
     await db.refresh(user)
     return user
+
+
+async def delete_account(db: AsyncSession, user: User, *, password: str) -> None:
+    """Delete the user and, through ON DELETE CASCADE, everything that belongs to them."""
+    if not await verify_password_async(password, user.password_hash):
+        raise AppError(400, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+    user_id = user.user_id
+    await db.execute(delete(User).where(User.user_id == user_id))
+    await db.commit()
+    logger.info("account_deleted", user_id=str(user_id))
 
 
 async def change_password(

@@ -28,22 +28,106 @@ const signedIn = {
   'GET /watchlist': json({ items: [] }),
 }
 
-const html = () =>
-  new Response('<!DOCTYPE html><html><body><h2>Executive Summary</h2></body></html>', {
-    headers: { 'Content-Type': 'text/html' },
-  })
+const item = {
+  report_id: 'r-1',
+  task_id: 't-1',
+  version: 2,
+  status: 'partial',
+  error: null,
+  generated_at: '2026-12-02T10:00:00Z',
+  completeness: 0.5,
+  citation_coverage: 1,
+  analysis_period: '1Y',
+  task_status: 'partial',
+  security: SECURITY,
+}
 
-function report(format: string, created_at = '2026-12-02T10:00:00Z') {
-  return {
-    id: `r-${format}`,
-    task_id: 't-1',
-    format,
-    size: 1000,
-    created_at,
-    analysis_period: '1Y',
-    task_status: 'completed',
-    security: SECURITY,
-  }
+const section = (id: string, title: string, over: object = {}) => ({
+  id,
+  title,
+  status: 'complete',
+  unavailable_reason: null,
+  explanation: null,
+  explanation_method: null,
+  statements: [],
+  tables: [],
+  charts: [],
+  news: [],
+  conflicts: [],
+  ...over,
+})
+
+const detail = {
+  ...item,
+  pdf_available: true,
+  report: {
+    title: 'Infosys Limited (INFY) research report',
+    meta: {
+      company: 'Infosys Limited',
+      ticker: 'INFY',
+      exchange: 'NSE',
+      currency: 'INR',
+      analysis_period: '1Y',
+      generated_at: '2026-12-02T10:00:00Z',
+      data_retrieved_from: '2026-12-02T09:00:00Z',
+      data_retrieved_to: '2026-12-02T09:01:00Z',
+    },
+    executive_summary: 'Revenue grew in the last fiscal year.',
+    executive_summary_method: 'template',
+    sections: [
+      section('fundamental_analysis', 'B. Fundamental Analysis', {
+        statements: [
+          { text: 'Revenue grew 4.6%.', kind: 'calculated', topic: 'Revenue', source_ids: ['s1'] },
+        ],
+        tables: [
+          {
+            title: 'Ratios',
+            columns: ['Metric', 'Value'],
+            rows: [
+              [
+                'ROE',
+                { agent: 'fundamental', label: 'ROE', value: 30, display: '30.00%', period: null },
+              ],
+            ],
+            note: null,
+          },
+        ],
+      }),
+      section('news_and_sentiment', 'D. News and Sentiment', {
+        status: 'unavailable',
+        unavailable_reason: 'provider timeout after 3 attempts',
+      }),
+      section('conflicting_findings', 'F. Conflicting Findings', {
+        conflicts: [
+          {
+            type: 'divergent_signals',
+            topic: 'trend',
+            sides: [
+              { agent: 'technical', statement: 'Trend is upward' },
+              { agent: 'fundamental', statement: 'Net income declined' },
+            ],
+            why_it_matters: 'They describe different things.',
+          },
+        ],
+      }),
+    ],
+    sources: [
+      {
+        source_id: 's1',
+        number: 1,
+        source_type: 'financial_statement',
+        title: 'Income statement',
+        source_name: 'yfinance',
+        url: 'https://fixture.test/INFY',
+        published_at: null,
+        retrieved_at: '2026-12-02T09:00:00Z',
+        as_of: null,
+      },
+    ],
+    completeness: 0.5,
+    citation_coverage: 1,
+    disclaimer: 'For research and educational purposes only. Not investment advice.',
+  },
 }
 
 const task = {
@@ -58,53 +142,83 @@ const task = {
   security: SECURITY,
 }
 
-test('reports page lists reports grouped by task with downloads and preview', async () => {
+test('reports page lists reports with a view link and downloads', async () => {
   const { calls } = mockFetch({
     ...signedIn,
-    'GET /reports': json({ items: [report('html'), report('md', '2026-12-02T09:00:00Z')] }),
-    'GET /research/t-1': json(task),
-    'GET /research/t-1/report': html(),
+    'GET /reports': json({ items: [item] }),
+    'GET /research/t-1/report': new Response('%PDF'),
   })
   const createObjectURL = vi.fn(() => 'blob:report')
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+  const names: string[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    names.push(this.download)
+  })
   renderRoute('/reports')
 
-  const item = await screen.findByTestId('report-item')
-  expect(within(item).getByText(/Infosys Limited/)).toBeInTheDocument()
-  expect(within(item).getByText(/formats: html, md/)).toBeInTheDocument()
-  expect(screen.getAllByTestId('report-item')).toHaveLength(1)
+  const row = await screen.findByTestId('report-item')
+  expect(row).toHaveTextContent('Infosys Limited')
+  expect(row).toHaveTextContent('Partial')
+  expect(within(row).getByRole('link', { name: 'View report for INFY' })).toHaveAttribute(
+    'href',
+    '/reports/r-1',
+  )
+  const user = userEvent.setup()
+  await user.click(within(row).getByRole('button', { name: 'Download PDF report for INFY' }))
+  await waitFor(() => expect(names).toEqual(['INFY_NSE_2026-12-02_report.pdf']))
+  await user.click(within(row).getByRole('button', { name: 'Download Markdown report for INFY' }))
+  await waitFor(() => expect(names[1]).toBe('INFY_NSE_2026-12-02_report.md'))
+  expect(calls.filter((c) => c.path === '/research/t-1/report')).toHaveLength(2)
+})
 
-  await userEvent.click(within(item).getByRole('button', { name: 'Download PDF report for INFY' }))
-  await waitFor(() => expect(createObjectURL).toHaveBeenCalled())
-  const download = calls.find((c) => c.path === '/research/t-1/report')
-  expect(download).toBeDefined()
+test('viewer shows section status, reasons, citations and conflicts', async () => {
+  mockFetch({ ...signedIn, 'GET /reports/r-1': json(detail) })
+  renderRoute('/reports/r-1')
 
-  await userEvent.click(within(item).getByRole('button', { name: 'Preview report for INFY' }))
-  const frame = await screen.findByTitle('Research report for INFY')
-  expect(frame.getAttribute('srcdoc')).toContain('Executive Summary')
-  expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts')
-  expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled()
+  const news = await screen.findByTestId('section-news_and_sentiment')
+  expect(news).toHaveTextContent('Not available: provider timeout after 3 attempts')
+  const fundamentals = screen.getByTestId('section-fundamental_analysis')
+  expect(within(fundamentals).getByText('Complete')).toBeInTheDocument()
+  expect(fundamentals).toHaveTextContent('30.00%')
+
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  await userEvent.click(within(fundamentals).getByRole('link', { name: 'Source 1' }))
+  expect(scroll).toHaveBeenCalled()
+  expect(document.activeElement).toHaveAttribute('id', 'source-1')
+  const source = screen.getByRole('link', { name: 'Income statement' })
+  expect(source).toHaveAttribute('target', '_blank')
+
+  const conflicts = screen.getByTestId('conflicts')
+  expect(conflicts).toHaveTextContent('Trend is upward')
+  expect(conflicts).toHaveTextContent('Net income declined')
+  const meta = screen.getByTestId('report-meta')
+  expect(meta).toHaveTextContent('Report generated')
+  expect(meta).toHaveTextContent('Analysis period1Y')
+  expect(meta).toHaveTextContent('Data retrieved')
+  for (const name of ['Regenerate report', 'Print']) {
+    expect(screen.getByRole('button', { name })).toBeEnabled()
+  }
+  expect(
+    screen.getAllByRole('note').some((n) => n.textContent?.includes('Not investment advice.')),
+  ).toBe(true)
+})
+
+test('an unknown report shows the server message', async () => {
+  mockFetch({
+    ...signedIn,
+    'GET /reports/r-9': apiError(404, 'REPORT_NOT_FOUND', 'Report not found'),
+  })
+  renderRoute('/reports/r-9')
+  expect(await screen.findByText(/Report not found/)).toBeInTheDocument()
 })
 
 test('reports page empty state', async () => {
   mockFetch({ ...signedIn, 'GET /reports': json({ items: [] }) })
   renderRoute('/reports')
   expect(await screen.findByText('No reports yet.')).toBeInTheDocument()
-})
-
-test('report not ready shows the server message', async () => {
-  mockFetch({
-    ...signedIn,
-    'GET /reports': json({ items: [] }),
-    'GET /research/t-1': json({ ...task, status: 'running' }),
-    'GET /research/t-1/report': apiError(
-      409,
-      'REPORT_NOT_READY',
-      'The research task is running; a report is available once it has completed.',
-    ),
-  })
-  renderRoute('/reports?task=t-1')
-  expect(await screen.findByText(/a report is available once it has completed/)).toBeInTheDocument()
 })
 
 test('stock page report tab shows the latest finished run or a start button', async () => {

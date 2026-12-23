@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import copy
 import uuid
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,10 +15,41 @@ from app.core.markets import AGENT_NAMES
 from app.models.security import Security
 from app.models.user_data import AgentResult, ResearchTask
 from app.services.user_data_service import get_research
-from app.supervisor.progress import initial_progress, status_view
+from app.supervisor.progress import initial_progress, skip_pending, status_view
 from app.supervisor.state import SupervisorSettings
 
 ACTIVE = ("queued", "running")
+# Longer than the worker's job limit (20 min): such a run lost its process, e.g. in a restart.
+STALE_AFTER = timedelta(minutes=25)
+INTERRUPTED = "The run was interrupted (the server restarted). Start it again."
+
+
+async def expire_stale(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """End the user's runs whose process is gone. Without this they stay 'running' forever and
+    block every new run of the same company."""
+    now = datetime.now(UTC)
+    rows = (
+        await db.scalars(
+            select(ResearchTask)
+            .where(
+                ResearchTask.user_id == user_id,
+                ResearchTask.status.in_(ACTIVE),
+                func.coalesce(ResearchTask.started_at, ResearchTask.created_at) < now - STALE_AFTER,
+            )
+            .with_for_update(skip_locked=True)
+        )
+    ).all()
+    for task in rows:
+        progress = copy.deepcopy(task.progress or {})
+        if progress.get("stages"):
+            skip_pending(progress, now, "the run was interrupted")
+        progress |= {"stage": "failed", "step": None, "updated_at": now.isoformat()}
+        progress["seq"] = int(progress.get("seq", 0)) + 1
+        task.progress = progress
+        task.status, task.error, task.completed_at = "failed", INTERRUPTED, now
+    if rows:
+        await db.commit()
+    return len(rows)
 
 
 async def active_task(
@@ -45,13 +78,15 @@ async def create_task(
 ) -> tuple[ResearchTask, bool]:
     """Return (task, created). An active task for the same user + security + period is
     returned instead of creating a duplicate (also under a concurrent insert race)."""
-    existing = await active_task(db, user_id, security.security_id, period)
+    security_id = security.security_id
+    await expire_stale(db, user_id)
+    existing = await active_task(db, user_id, security_id, period)
     if existing is not None:
         return existing, False
     requested = list(agents or AGENT_NAMES)
     task = ResearchTask(
         user_id=user_id,
-        security_id=security.security_id,
+        security_id=security_id,
         status="queued",
         analysis_period=period,
         requested_agents=requested,
@@ -63,7 +98,7 @@ async def create_task(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raced = await active_task(db, user_id, security.security_id, period)
+        raced = await active_task(db, user_id, security_id, period)
         if raced is None:
             raise
         return raced, False
@@ -99,6 +134,7 @@ async def status_snapshot(
 ) -> tuple[int, dict[str, object]] | None:
     """(change counter, public status object). Columns are read directly, so the identity map
     never hides a newer row from the event stream."""
+    await expire_stale(db, user_id)
     row = (
         await db.execute(
             select(

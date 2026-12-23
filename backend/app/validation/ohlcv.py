@@ -122,7 +122,8 @@ def _to_local_date(value: Any, tz: ZoneInfo | None) -> date | None:
         return None
     if ts.tzinfo is not None:
         ts = ts.tz_convert(tz) if tz is not None else ts.tz_convert("UTC")
-    return ts.date()
+    day: date = ts.date()  # annotated: some pandas-stubs versions type this as Any
+    return day
 
 
 def _empty_clean() -> pd.DataFrame:

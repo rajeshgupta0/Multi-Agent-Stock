@@ -1,3 +1,9 @@
+import type {
+  FundamentalOutput,
+  NewsSentimentOutput,
+  RiskOutput,
+  TechnicalOutput,
+} from '@/api/agents'
 import { API_BASE_URL, api } from '@/api/client'
 import type {
   AnalysisPeriod,
@@ -99,7 +105,12 @@ export interface AgentRunOut {
 }
 
 export interface ResearchTaskDetail extends ResearchTask {
-  agent_outputs: Record<string, unknown>
+  agent_outputs: {
+    fundamental?: FundamentalOutput | null
+    technical?: TechnicalOutput | null
+    news_sentiment?: NewsSentimentOutput | null
+    risk?: RiskOutput | null
+  }
   supervisor_output: ConsolidatedResearch | null
   data_snapshot_ids: Record<string, unknown>
   agent_runs: AgentRunOut[]

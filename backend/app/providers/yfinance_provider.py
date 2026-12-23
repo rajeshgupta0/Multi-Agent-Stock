@@ -59,7 +59,8 @@ _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="yfinance")
 def to_provider_symbol(symbol: str, exchange: Exchange) -> str:
     """INFY/NSE -> INFY.NS, INFY/BSE -> INFY.BO, AAPL/NASDAQ -> AAPL. US class shares use '-'."""
     symbol = symbol.strip().upper()
-    if symbol.startswith("^"):  # market indices (benchmarks) have no exchange suffix
+    # Market indices (^NSEI) and currency pairs (USDINR=X) have no exchange suffix.
+    if symbol.startswith("^") or symbol.endswith("=X"):
         return symbol
     if exchange in _SUFFIX:
         return f"{symbol}{_SUFFIX[exchange]}"
@@ -228,7 +229,7 @@ class YFinanceProvider(MarketDataProvider):
         return ProviderResult(
             RawPriceFrame(
                 frame=frame,
-                currency=security.currency,
+                currency=ps[3:6] if ps.endswith("=X") else security.currency,
                 exchange=security.exchange,
                 interval=interval,
                 price_basis=basis,

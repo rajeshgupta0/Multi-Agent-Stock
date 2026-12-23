@@ -21,9 +21,10 @@ export interface WorkspaceSummary {
   watchlist: WatchlistCard[]
   recent_research: ResearchTask[]
   recent_reports: {
+    report_id: string
     task_id: string
-    format: string
-    created_at: string
+    status: string
+    generated_at: string
     security: SecuritySummary
   }[]
   freshness: {

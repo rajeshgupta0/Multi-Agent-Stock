@@ -1,0 +1,38 @@
+# Production API and worker image. Build from the backend folder:
+#   docker build -f backend/Dockerfile.prod -t stocksage-api backend
+# Build arguments:
+#   WITH_CHARTS=false   leaves out Chromium (no chart pictures in PDFs; set REPORT_CHARTS_ENABLED=false)
+#   WITH_FINBERT=true   adds PyTorch and transformers (about 2 GB more; see docs/deployment.md)
+FROM python:3.12-slim AS build
+ARG WITH_FINBERT=false
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN python -m venv /venv
+ENV PATH="/venv/bin:$PATH"
+WORKDIR /src
+COPY pyproject.toml ./
+COPY app ./app
+RUN if [ "$WITH_FINBERT" = "true" ]; then \
+      pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install ".[prod,worker,ml]"; \
+    else pip install ".[prod,worker]"; fi \
+    && pip uninstall -y stocksage-backend
+
+FROM python:3.12-slim
+ARG WITH_CHARTS=true
+RUN if [ "$WITH_CHARTS" = "true" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends chromium fonts-dejavu-core \
+      && rm -rf /var/lib/apt/lists/*; fi
+RUN useradd --create-home --uid 10001 appuser
+COPY --from=build /venv /venv
+ENV PATH="/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    BROWSER_PATH=/usr/bin/chromium ENVIRONMENT=production LOG_JSON=true PORT=8000
+WORKDIR /app
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY app ./app
+COPY scripts ./scripts
+RUN sed -i 's/\r$//' scripts/start_api.sh
+USER appuser
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD python -c "import os,urllib.request as u; u.urlopen(f\"http://127.0.0.1:{os.environ['PORT']}/api/v1/health\", timeout=4)"
+CMD ["sh", "scripts/start_api.sh"]

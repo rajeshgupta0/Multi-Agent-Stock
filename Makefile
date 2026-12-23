@@ -13,7 +13,7 @@ PY := $(VENV_BIN)/python
 
 .PHONY: help install env db dev backend frontend test test-backend test-frontend \
         lint lint-backend lint-frontend fmt migrate revision e2e down load-securities \
-        audit secrets migrations-check explain security
+        audit secrets migrations-check explain security coverage load-smoke
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -25,7 +25,7 @@ env: ## Create .env from .env.example (with a generated JWT_SECRET) if it does n
 	  echo "Created .env with a generated JWT_SECRET." )
 
 install: env ## Create the backend venv and install backend + frontend dependencies
-	cd backend && python -m venv .venv && $(PY) -m pip install --upgrade pip && $(PY) -m pip install -e ".[dev]"
+	cd backend && python -m venv .venv && $(PY) -m pip install --upgrade pip && $(PY) -m pip install -e ".[dev,load]"
 	cd frontend && npm install
 
 db: ## Start Postgres (Docker) and wait until it is healthy
@@ -71,6 +71,12 @@ lint-frontend:
 fmt: ## Auto-format backend (ruff) and frontend (prettier)
 	cd backend && $(PY) -m ruff check --fix . && $(PY) -m ruff format .
 	cd frontend && npm run fmt
+
+coverage: ## Backend tests with coverage of agents, supervisor, reports, services, validation (>= 85%)
+	cd backend && $(PY) -m pytest --cov --cov-report=term --cov-report=html
+
+load-smoke: ## 60-second load test of search and prices (starts nothing: run `python -m tests.e2e_server` first)
+	cd backend && $(PY) -m locust -f tests/load/locustfile.py --headless -u 20 -r 5 -t 60s --host http://127.0.0.1:8100 --only-summary --exit-code-on-error 1
 
 e2e: ## Playwright end-to-end tests (first time: cd frontend && npx playwright install chromium)
 	cd frontend && npm run e2e

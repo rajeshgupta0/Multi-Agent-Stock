@@ -164,13 +164,15 @@ def peer_comparison(
     by_name = {m.name: m.value for m in company_metrics}
     rows: list[PeerRow] = []
     for peer in inp.peers:
-        values = {m.name: m.value for m in compute_all(peer)}  # same rules, peer's own currencies
+        # Same rules; the rate is used only by a peer with the same currency pair.
+        values = {m.name: m.value for m in compute_all(peer, inp.fx)}
         rows.append(
             PeerRow(
                 symbol=peer.security.symbol,
                 exchange=peer.security.exchange.value,
                 name=peer.profile.name if peer.profile else None,
                 metrics={k: values.get(k) for k in PEER_METRICS},
+                provenance=peer.income_annual.provenance or peer.income_quarterly.provenance,
             )
         )
     medians: dict[str, float | None] = {}
@@ -202,6 +204,7 @@ def peer_comparison(
         missing = [k for k in PEER_METRICS if k not in enough]
         note = f"Fewer than {MIN_PEERS} peers have data for: {', '.join(missing)}."
     return PeerComparison(
+        basis=inp.peer_basis,
         peers=rows,
         peers_with_data=counts,
         company={k: by_name.get(k) for k in PEER_METRICS},
@@ -297,6 +300,8 @@ def _fmt(v: float, unit: str) -> str:
         return f"{v:.2f}%"
     if unit == "x":
         return f"{v:.2f}x"
+    if len(unit) == 3 and unit.isupper():  # a currency code
+        return f"{unit} {v:,.0f}"
     return f"{v:,.2f}"
 
 

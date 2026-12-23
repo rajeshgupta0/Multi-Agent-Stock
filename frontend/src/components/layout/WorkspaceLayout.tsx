@@ -53,7 +53,7 @@ export function WorkspaceLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <header className="print:hidden sticky top-0 z-30 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:px-4">
           <div className="flex items-center gap-2">
             <button
@@ -99,7 +99,7 @@ export function WorkspaceLayout() {
       </header>
 
       <div className="flex flex-1">
-        <aside className="hidden w-56 shrink-0 border-r border-slate-200 bg-white p-3 md:block dark:border-slate-800 dark:bg-slate-900">
+        <aside className="hidden w-56 shrink-0 print:!hidden border-r border-slate-200 bg-white p-3 md:block dark:border-slate-800 dark:bg-slate-900">
           <nav aria-label="Workspace">
             <SidebarNav />
           </nav>
@@ -117,7 +117,9 @@ export function WorkspaceLayout() {
           <OnboardingModal />
         </main>
       </div>
-      <Footer />
+      <div className="print:hidden">
+        <Footer />
+      </div>
     </div>
   )
 }

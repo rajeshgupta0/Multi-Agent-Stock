@@ -27,7 +27,9 @@ class SourceBook:
         self.doc = doc
         self.entries: dict[tuple[str, datetime], SourceEntry] = {}
         self.market: list[str] = []
+        self.rates: list[str] = []  # exchange rates used to convert statement values
         self.statements: list[str] = []
+        self.peers: list[str] = []
         self.profile: list[str] = []
         self.benchmark: list[str] = []
         self.by_url: dict[str, str] = {}
@@ -72,6 +74,13 @@ class SourceBook:
             as_of=p.as_of_date,
         )
 
+    def _rate(self, p: Provenance) -> str:
+        pair = p.source.split()[-1].removesuffix("=X")
+        title = f"Exchange rate: {pair[:3]} to {pair[3:]}"
+        return self.add(
+            "market_data", p.source, title, p.source_url, p.retrieved_at, as_of=p.as_of_date
+        )
+
     def _benchmark_name(self) -> str:
         risk = self.doc.risk
         info = risk.benchmark if risk else {}
@@ -85,7 +94,9 @@ class SourceBook:
             if agent == "news":
                 continue
             for p in out.provenance:
-                if agent == "risk" and self._is_benchmark(p):
+                if p.source.endswith("=X"):
+                    self._remember(self.rates, self._rate(p))
+                elif agent == "risk" and self._is_benchmark(p):
                     self._remember(self.benchmark, self._provenance(p, "benchmark"))
                 elif isinstance(out, FundamentalOutput) and p.as_of_date is None:
                     if p.retrieved_at == profile_at:
@@ -94,6 +105,20 @@ class SourceBook:
                         self._remember(self.statements, self._provenance(p, "financial_statement"))
                 else:
                     self._remember(self.market, self._provenance(p, "market_data"))
+        comparison = doc.fundamental.peer_comparison if doc.fundamental else None
+        for peer in comparison.peers if comparison else []:
+            if found := peer.provenance:
+                title = f"{KIND_TITLE['financial_statement']}: {peer.symbol} ({peer.exchange})"
+                self._remember(
+                    self.peers,
+                    self.add(
+                        "financial_statement",
+                        found.source,
+                        title,
+                        found.source_url,
+                        found.retrieved_at,
+                    ),
+                )
         if profile and profile.source and profile.retrieved_at and not self.profile:
             url = next((p.source_url for p in doc.provenance if p.source == profile.source), None)
             entry = Provenance(

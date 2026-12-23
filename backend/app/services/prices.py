@@ -18,7 +18,6 @@ from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError
 from app.core.market_hours import MARKET_TZ, is_stale, local_today, next_market_close
 from app.core.markets import Exchange
 from app.models.market_data import DataFetchLog, PriceBar
@@ -40,6 +39,7 @@ from app.schemas.market_data import (
 )
 from app.schemas.securities import SecuritySummary
 from app.services.fetch_log import latest_fetch, log_fetch
+from app.services.provider_errors import provider_failure
 from app.validation.ohlcv import validate_ohlcv
 
 logger = structlog.get_logger(__name__)
@@ -400,11 +400,7 @@ async def get_prices(
     bars = await _stored_bars(db, security, interval, start, end)
     if outcome == "error":
         if not bars:
-            raise AppError(
-                503,
-                "PROVIDER_UNAVAILABLE",
-                "Price data providers are unavailable right now. Please try again shortly.",
-            )
+            raise provider_failure("Price data providers", message)
         notes.append(f"Providers unavailable ({message}); serving previously stored prices.")
         return _build_response(
             security, exchange, period, interval, start, end, bars, "stale_cache", now, notes, None

@@ -359,6 +359,10 @@ async def generate(
     progress = copy.deepcopy(task.progress or {})
     if stage := (progress.get("stages") or {}).get("report"):
         stage |= {"status": "partial" if row.error else "completed", "detail": row.error}
+    if llm:
+        used = progress.setdefault("llm_usage", {"input_tokens": 0, "output_tokens": 0})
+        used["input_tokens"] += llm.usage.input_tokens
+        used["output_tokens"] += llm.usage.output_tokens
     task.status, task.error, task.progress = doc.overall_status, analysis_error(doc), progress
     task.llm_tokens_used += built.llm_tokens
     await db.commit()

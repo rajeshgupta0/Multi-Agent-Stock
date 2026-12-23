@@ -1,0 +1,11 @@
+# For builds from the repository root (frontend/Dockerfile.prod): only what the web app needs.
+*
+!frontend
+!docs/calculations.md
+!deploy/nginx
+**/node_modules
+**/dist
+**/dist-e2e
+**/test-results
+**/playwright-report
+**/.env*

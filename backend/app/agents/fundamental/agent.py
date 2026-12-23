@@ -109,7 +109,7 @@ class FundamentalAgent(BaseAgent[FundamentalInput, FundamentalOutput]):
             note = (
                 f"Price is in {price_ccy} and statements are in {stmt_ccy or 'an unknown currency'}. "
                 + (
-                    f"Per-share statement values were converted at {fx_applied.rate} "
+                    f"Per-share statement values were converted at {fx_applied.rate:.4f} "
                     f"({fx_applied.source}, {fx_applied.as_of.isoformat()})."
                     if fx_applied
                     else "Price-based ratios (P/E, P/B) are not computed without a documented FX conversion."

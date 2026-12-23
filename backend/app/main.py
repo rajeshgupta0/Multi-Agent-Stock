@@ -7,8 +7,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
 from app import __version__
+from app.api import openapi_docs
 from app.api.v1.research import compat_router
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
@@ -53,6 +55,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestIDMiddleware)
 
     register_exception_handlers(app)
+    openapi_docs.install(app)
+
+    @app.get("/docs", include_in_schema=False)
+    async def _docs() -> RedirectResponse:
+        return RedirectResponse("/api/v1/docs")
+
     app.include_router(api_router, prefix="/api/v1")
     app.include_router(compat_router)
     return app

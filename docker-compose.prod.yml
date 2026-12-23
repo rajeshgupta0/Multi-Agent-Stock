@@ -1,0 +1,110 @@
+# The whole site on one server:
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Needs POSTGRES_PASSWORD, JWT_SECRET and FRONTEND_ORIGIN in .env.prod (see docs/deployment.md).
+name: stocksage-prod
+
+x-api: &api
+  build: { context: ./backend, dockerfile: Dockerfile.prod }
+  image: stocksage-api
+  restart: unless-stopped
+  env_file: .env.prod
+  environment: &api-env
+    ENVIRONMENT: production
+    DATABASE_URL: postgresql+asyncpg://stocksage:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/stocksage
+    REDIS_URL: redis://redis:6379/0
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+    FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?set FRONTEND_ORIGIN}
+    COOKIE_SECURE: "true"
+    HSTS_ENABLED: "true"
+    MIGRATE_ON_START: "false"
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stocksage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: stocksage
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stocksage -d stocksage"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    <<: *api
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    healthcheck: { disable: true }
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    environment:
+      <<: *api-env
+      WEB_CONCURRENCY: "2"
+      FORWARDED_ALLOW_IPS: "*"   # only nginx can reach this container
+    depends_on: &ready
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    <<: *api
+    command: ["arq", "app.worker.WorkerSettings"]
+    healthcheck:
+      test: ["CMD", "arq", "--check", "app.worker.WorkerSettings"]
+      interval: 60s
+      timeout: 15s
+      start_period: 60s
+    depends_on: *ready
+
+  web:
+    build: { context: ., dockerfile: frontend/Dockerfile.prod }
+    image: stocksage-web
+    restart: unless-stopped
+    ports: ["${WEB_PORT:-8080}:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: ["backups:/backups"]
+    # One dump a day, kept for seven days. Written to a temporary name first, so that a broken
+    # dump never looks like a good one.
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          f=/backups/stocksage-$$(date -u +%Y%m%d-%H%M).dump
+          if pg_dump -h db -U stocksage -Fc stocksage -f $$f.tmp; then
+            mv $$f.tmp $$f && find /backups -name '*.dump' -mtime +7 -delete
+          else
+            rm -f $$f.tmp; echo "backup FAILED"
+          fi
+          sleep 86400
+        done
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+  backups:

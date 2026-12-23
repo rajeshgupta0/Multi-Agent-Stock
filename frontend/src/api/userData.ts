@@ -3,6 +3,7 @@ import type {
   Preferences,
   PreferencesInput,
   ResearchPage,
+  ResearchStatus,
   ResearchTask,
   SearchResponse,
   WatchlistItem,
@@ -41,16 +42,23 @@ export const putPreferences = (input: PreferencesInput) =>
 
 // ------------------------------------------------------------------ research
 
-export const researchKey = (params: { page: number; size: number; symbol: string }) =>
-  ['research', params] as const
-
-export function getResearchPage(params: {
+export interface ResearchFilters {
   page: number
   size: number
-  symbol: string
-}): Promise<ResearchPage> {
+  symbol?: string // exact ticker
+  q?: string // part of the company name or ticker
+  status?: ResearchStatus | ''
+  exchange?: Exchange | ''
+}
+
+export const researchKey = (params: ResearchFilters) => ['research', params] as const
+
+export function getResearchPage(params: ResearchFilters): Promise<ResearchPage> {
   const qs = new URLSearchParams({ page: String(params.page), size: String(params.size) })
-  if (params.symbol.trim()) qs.set('symbol', params.symbol.trim())
+  for (const key of ['symbol', 'q', 'status', 'exchange'] as const) {
+    const value = params[key]?.trim()
+    if (value) qs.set(key, value)
+  }
   return api.get<ResearchPage>(`/research?${qs.toString()}`)
 }
 

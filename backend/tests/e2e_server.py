@@ -8,6 +8,7 @@
   INFY on NSE, AAPL on Nasdaq); no network calls. No news sources, no LLM, no FinBERT, so
   those parts show their documented "not available" states.
 - Relaxed rate limits (many accounts register from one IP during a run).
+- LIVE_TESTS=1 keeps the real data providers and report charts instead (network needed).
 Never use this for anything but tests.
 """
 
@@ -18,6 +19,7 @@ import os
 
 from sqlalchemy.engine import make_url
 
+LIVE = os.environ.get("LIVE_TESTS") == "1"
 PORT = int(os.environ.get("E2E_API_PORT", "8100"))
 FRONTEND = os.environ.get("E2E_FRONTEND_ORIGIN", "http://127.0.0.1:5180")
 
@@ -40,15 +42,10 @@ os.environ.update(
         "COOKIE_SECURE": "false",
         "FRONTEND_ORIGIN": FRONTEND,
         "LLM_API_KEY": "",
-        "FMP_API_KEY": "",
-        "NEWSAPI_KEY": "",
-        "FINNHUB_API_KEY": "",
-        "SEC_USER_AGENT": "",
-        "FINBERT_ENABLED": "false",
-        "NEWS_GDELT_ENABLED": "false",
-        "NEWS_YFINANCE_FALLBACK": "false",
         "REDIS_URL": "",
-        "REPORT_CHARTS_ENABLED": os.environ.get("REPORT_CHARTS_ENABLED", "false"),
+        "REPORT_CHARTS_ENABLED": os.environ.get(
+            "REPORT_CHARTS_ENABLED", "true" if LIVE else "false"
+        ),
         "AUTH_RATE_LIMIT_PER_MINUTE": "1000",
         "AUTH_RATE_LIMIT_PER_IP_PER_MINUTE": "1000",
         "SEARCH_RATE_LIMIT_PER_MINUTE": "1000",
@@ -56,6 +53,18 @@ os.environ.update(
         "LOG_JSON": "false",
     }
 )
+if not LIVE:
+    os.environ.update(
+        {
+            "FMP_API_KEY": "",
+            "NEWSAPI_KEY": "",
+            "FINNHUB_API_KEY": "",
+            "SEC_USER_AGENT": "",
+            "FINBERT_ENABLED": "false",
+            "NEWS_GDELT_ENABLED": "false",
+            "NEWS_YFINANCE_FALLBACK": "false",
+        }
+    )
 
 import uvicorn  # noqa: E402
 
@@ -74,8 +83,9 @@ def _no_news(*_: object) -> NewsSources:
 
 
 # Patched before first use, so FastAPI dependencies and background tasks both get them.
-market_registry.build_registry = _fixture_registry  # type: ignore[assignment]
-news_registry.build_news_sources = _no_news  # type: ignore[assignment]
+if not LIVE:
+    market_registry.build_registry = _fixture_registry  # type: ignore[assignment]
+    news_registry.build_news_sources = _no_news  # type: ignore[assignment]
 
 
 async def prepare_database() -> None:

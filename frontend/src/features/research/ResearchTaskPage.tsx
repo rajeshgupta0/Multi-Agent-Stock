@@ -1,27 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '@/api/client'
 import {
   getResearchSummary,
   rerunResearch,
   TERMINAL_STATUSES,
-  type ResearchConflict,
   type ResearchTaskDetail,
   type ThemedFinding,
 } from '@/api/research'
 import { deleteResearchTask } from '@/api/userData'
 import { PageHeader } from '@/components/layout/WorkspaceLayout'
 import { Alert } from '@/components/ui/Alert'
-import { Badge, type BadgeTone } from '@/components/ui/Badge'
+import { Badge } from '@/components/ui/Badge'
 import { Button, Spinner } from '@/components/ui/Button'
+import { Tabs } from '@/components/ui/Tabs'
+import { FundamentalsTab } from '@/features/fundamental/FundamentalsTab'
+import { NewsTab } from '@/features/news/NewsTab'
+import { MissingReport, ReportViewer } from '@/features/reports/ReportViewer'
+import { RiskTab } from '@/features/risk/RiskTab'
 import { Card } from '@/features/stock/common'
+import { TechnicalTab } from '@/features/technical/TechnicalTab'
 import { EXCHANGE_LABEL, formatDateTime } from '@/lib/format'
 import { stockPath } from '@/lib/paths'
 import { toast } from '@/store/toast'
-import type { SupervisorAgent } from '@/types/api'
 
 import { AgentStatusRows, StatusBanner } from './AgentStatusRows'
+import { ConflictList } from './ConflictList'
 import { StatusChip } from './StatusChip'
 import { AGENT_LABEL, AGENT_TAB, formatDuration } from './labels'
 import { useResearchTask } from './useResearchTask'
@@ -88,51 +93,6 @@ function FindingCard({
         </ul>
       )}
     </li>
-  )
-}
-
-const SUPERVISOR_AGENT_LABEL: Record<SupervisorAgent, string> = {
-  fundamental: AGENT_LABEL.fundamental,
-  technical: AGENT_LABEL.technical,
-  news: AGENT_LABEL.news_sentiment,
-  risk: AGENT_LABEL.risk,
-}
-const CONFLICT_TYPE: Record<ResearchConflict['type'], string> = {
-  divergent_signals: 'Divergent signals',
-  contradiction: 'Contradiction',
-  data_conflict: 'Data conflict',
-}
-const CONFLICT_TONE: Record<ResearchConflict['type'], BadgeTone> = {
-  divergent_signals: 'info',
-  contradiction: 'danger',
-  data_conflict: 'warning',
-}
-
-function Conflicts({ conflicts }: { conflicts: ResearchConflict[] }) {
-  if (conflicts.length === 0) {
-    return <p className="text-sm text-slate-600 dark:text-slate-400">No conflicts were detected.</p>
-  }
-  return (
-    <ul className="space-y-3" data-testid="conflicts">
-      {conflicts.map((c) => (
-        <li key={c.id} className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
-          <Badge tone={CONFLICT_TONE[c.type]}>{CONFLICT_TYPE[c.type]}</Badge>
-          <ul className="mt-1.5 grid gap-2 sm:grid-cols-2">
-            {[c.finding_a, c.finding_b, ...c.other_findings].map((side, i) => (
-              <li key={i} className="rounded bg-slate-50 p-2 text-sm dark:bg-slate-800/50">
-                {side.statement}{' '}
-                <span className="text-xs text-slate-600 dark:text-slate-400">
-                  ({SUPERVISOR_AGENT_LABEL[side.agent]})
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
-            <span className="font-medium">Why it needs attention:</span> {c.needs_attention_because}
-          </p>
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -221,7 +181,14 @@ function Results({ task }: { task: ResearchTaskDetail }) {
       ))}
 
       <Card title="Conflicting signals">
-        <Conflicts conflicts={sup.conflicts} />
+        <ConflictList
+          items={sup.conflicts.map((c) => ({
+            key: c.id,
+            type: c.type,
+            sides: [c.finding_a, c.finding_b, ...c.other_findings],
+            why: c.needs_attention_because,
+          }))}
+        />
       </Card>
       {sup.warnings.length > 0 && (
         <Card title="Warnings">
@@ -236,7 +203,51 @@ function Results({ task }: { task: ResearchTaskDetail }) {
   )
 }
 
+const TABS = [
+  { id: 'summary', label: 'Summary' },
+  { id: 'fundamentals', label: 'Fundamentals' },
+  { id: 'technical', label: 'Technical' },
+  { id: 'news', label: 'News' },
+  { id: 'risk', label: 'Risk' },
+  { id: 'report', label: 'Report' },
+] as const
+type TabId = (typeof TABS)[number]['id']
+
+/** One section, from the output stored with this run. Nothing is fetched or run again. */
+function StoredSection({ task, tab }: { task: ResearchTaskDetail; tab: TabId }) {
+  const { exchange, symbol } = task.security
+  const outputs = task.agent_outputs
+  const common = { exchange, symbol, period: task.analysis_period }
+  if (tab === 'summary') return <Results task={task} />
+  if (tab === 'report') {
+    return task.report && task.report.status !== 'failed' ? (
+      <ReportViewer reportId={task.report.report_id} />
+    ) : (
+      <MissingReport taskId={task.task_id} reason={task.report?.error ?? null} />
+    )
+  }
+  if (tab === 'fundamentals' && outputs.fundamental) {
+    return <FundamentalsTab {...common} stored={outputs.fundamental} />
+  }
+  if (tab === 'technical' && outputs.technical) {
+    return <TechnicalTab {...common} stored={outputs.technical} />
+  }
+  if (tab === 'news' && outputs.news_sentiment) {
+    return <NewsTab exchange={exchange} symbol={symbol} stored={outputs.news_sentiment} />
+  }
+  if (tab === 'risk' && outputs.risk) return <RiskTab {...common} stored={outputs.risk} />
+  const agent = tab === 'fundamentals' ? 'fundamental' : tab
+  const reason = task.supervisor_output?.unavailable_sections.find((u) => u.agent === agent)?.reason
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="section-unavailable">
+      <Badge tone="danger">Not available</Badge> {reason ?? 'this analysis was not part of the run'}
+    </p>
+  )
+}
+
 export function ResearchTaskPage() {
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'summary'
   const { taskId = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -281,6 +292,7 @@ export function ResearchTaskPage() {
 
   const overall = live?.overall_status ?? data.status
   const done = TERMINAL_STATUSES.has(overall)
+  const hasResults = data.status === 'completed' || data.status === 'partial'
   const sec = data.security
   return (
     <div className="space-y-6">
@@ -326,12 +338,21 @@ export function ResearchTaskPage() {
         </p>
       </Card>
 
-      {(data.status === 'completed' || data.status === 'partial') && <Results task={data} />}
+      {hasResults && (
+        <Tabs
+          tabs={TABS}
+          value={tab}
+          onChange={(id) => setParams({ tab: id }, { replace: true })}
+          label="Research results"
+        >
+          <StoredSection task={data} tab={tab} />
+        </Tabs>
+      )}
 
       <div className="flex flex-wrap gap-2">
-        {(data.status === 'completed' || data.status === 'partial') && (
+        {hasResults && data.report && data.report.status !== 'failed' && (
           <Link
-            to={`/reports?task=${data.task_id}`}
+            to={`/reports/${data.report.report_id}`}
             className="inline-flex items-center rounded-md bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
           >
             Open report

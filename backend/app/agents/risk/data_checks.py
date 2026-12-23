@@ -274,7 +274,7 @@ def check_information(
                     _issue(
                         f"unverified_{e.cluster_id}",
                         "unverifiable",
-                        f"Unverified report: {e.event_type.replace('_', ' ')}",
+                        f"Could not be verified: {e.event_type.replace('_', ' ')}",
                         f"'{e.title}': "
                         + ("; ".join(e.unverified_reasons) or "not confirmed")
                         + ".",

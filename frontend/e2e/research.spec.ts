@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs'
+
 import { expect, test } from '@playwright/test'
 import { openFromSearch, register, uniqueEmail } from './helpers'
 
@@ -35,36 +37,56 @@ test('run full research, follow progress, open the report and download it', asyn
     .filter({ has: page.getByRole('heading', { name: 'Conflicting signals' }) })
   await expect(conflicts).toContainText(/Why it needs attention|No conflicts were detected/)
 
-  // Report: in-app preview and downloads.
+  // Every section of the run is on this page, in tabs.
+  const metrics = page.getByRole('tab', { name: 'Fundamentals' })
+  await metrics.click()
+  await expect(page.getByTestId('key-figures')).toContainText('P/E')
+  await page.getByRole('tab', { name: 'Technical' }).click()
+  await expect(page.getByRole('heading', { name: 'Indicator charts' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Risk' }).click()
+  await expect(page.getByRole('heading', { name: 'Overall risk level' })).toBeVisible()
+
+  // The report: seven sections, citations, downloads.
+  await expect(page.getByTestId('report-status')).toContainText(/Completed|Partial/)
   await page.getByRole('link', { name: 'Open report' }).click()
-  await expect(page).toHaveURL(/\/reports\?task=/)
-  const preview = page.frameLocator('iframe[title="Research report for INFY"]')
-  await expect(preview.getByText('Sources & Methodology').first()).toBeVisible({
-    timeout: 60_000,
-  })
-  await expect(
-    preview.getByText('For research and educational purposes only. Not investment advice.').first(),
-  ).toBeVisible()
+  await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}$/)
+  await expect(page.getByTestId('report-meta')).toBeInViewport() // opens at the top
+  for (const title of [
+    'A. Company Overview',
+    'B. Fundamental Analysis',
+    'C. Technical Analysis',
+    'D. News and Sentiment',
+    'E. Risk Assessment',
+    'F. Conflicting Findings',
+    'G. Sources and Limitations',
+  ]) {
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  }
+  await page.getByRole('link', { name: 'Source 1', exact: true }).first().click()
+  await expect(page.locator('#source-1')).toBeInViewport()
 
-  const md = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download Markdown report for INFY' }).click()
-  expect((await md).suggestedFilename()).toMatch(/INFY.*\.md$/)
-
-  // PDF needs WeasyPrint's native libraries (installed in CI and the Docker image). Where
-  // they are missing the API answers 503 PDF_UNAVAILABLE and the UI says so instead.
-  const pdfButton = page.getByRole('button', { name: 'Download PDF report for INFY' })
-  if (process.env.CI || process.env.E2E_REQUIRE_PDF) {
-    const pdf = page.waitForEvent('download')
-    await pdfButton.click()
-    const file = await pdf
-    expect(file.suggestedFilename()).toMatch(/INFY.*\.pdf$/)
-    expect(await file.path()).toBeTruthy()
-  } else {
-    await pdfButton.click()
-    await expect(page.getByText(/use format=html and print instead/)).toBeVisible()
+  for (const [label, ext] of [
+    ['PDF', 'pdf'],
+    ['Markdown', 'md'],
+  ] as const) {
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: `Download ${label} report for INFY` }).click()
+    const file = await download
+    expect(file.suggestedFilename()).toMatch(
+      new RegExp(`^INFY_NSE_\\d{4}-\\d{2}-\\d{2}_report\\.${ext}$`),
+    )
+    expect(statSync(await file.path()).size).toBeGreaterThan(5_000)
   }
 
-  // The generated reports are listed.
+  // Saved stocks, then the history shows the task with its report.
+  await page.goto('/stock/NSE/INFY')
+  await page.getByRole('button', { name: /Add INFY .*watchlist/ }).click()
+  await page.goto('/watchlist')
+  await expect(page.getByRole('button', { name: 'Start full research for INFY' })).toBeVisible()
+  await page.goto('/research')
+  const row = page.getByTestId('history-item')
+  await expect(row).toContainText('Infosys')
+  await expect(row.getByRole('link', { name: 'Open report for INFY' })).toBeVisible()
   await page.goto('/reports')
-  await expect(page.getByRole('main')).toContainText('INFY')
+  await expect(page.getByTestId('report-item')).toContainText('INFY')
 })

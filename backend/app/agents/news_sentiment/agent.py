@@ -31,6 +31,7 @@ from app.agents.news_sentiment.schemas import (
     SentimentAggregate,
 )
 from app.agents.registry import register_agent
+from app.core.config import get_settings
 from app.llm.client import LLMClient, LLMError
 from app.llm.guardrails import narrate
 from app.llm.prompts import load_prompt
@@ -63,11 +64,15 @@ class NewsSentimentAgent(BaseAgent[NewsSentimentInput, NewsSentimentOutput]):
     ) -> None:
         self.llm = llm
         self.finbert = finbert
+        # SENTIMENT_ENGINE=finbert: the LLM still summarises and finds events, FinBERT labels.
+        self.llm_labels = get_settings().sentiment_engine != "finbert"
 
     def engines_signature(self) -> str:
         """Cached analyses are reused only when produced by the same engines."""
         llm = self.llm.model if self.llm else "none"
-        return f"{self.version}|finbert={'on' if self.finbert else 'off'}|llm={llm}"
+        return f"{self.version}|finbert={'on' if self.finbert else 'off'}|llm={llm}" + (
+            "" if self.llm_labels else "|labels=finbert"
+        )
 
     async def _run(self, agent_input: NewsSentimentInput) -> NewsSentimentOutput:
         articles = agent_input.articles
@@ -267,7 +272,9 @@ class NewsSentimentAgent(BaseAgent[NewsSentimentInput, NewsSentimentOutput]):
         llm_ok: bool,
     ) -> ArticleAnalysis:
         label, confidence, method, flags = an.combine_sentiment(
-            finbert, j.label if j else None, j.confidence if j else None
+            finbert,
+            j.label if j and self.llm_labels else None,
+            j.confidence if j and self.llm_labels else None,
         )
         flags = list(flags)
         if not finbert_ok or finbert is None:

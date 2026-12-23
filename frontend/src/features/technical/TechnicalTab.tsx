@@ -77,7 +77,8 @@ function MethodologyDrawer({ output, onClose }: { output: TechnicalOutput; onClo
           {output.methodology.map((m) => (
             <div key={m.indicator}>
               <dt className="font-semibold">
-                {m.indicator} <span className="font-normal text-slate-600 dark:text-slate-400">· {m.period}</span>
+                {m.indicator}{' '}
+                <span className="font-normal text-slate-600 dark:text-slate-400">· {m.period}</span>
               </dt>
               <dd className="mt-1 font-mono text-xs">{m.formula}</dd>
               {m.notes && (
@@ -105,11 +106,14 @@ export function TechnicalTab({
   symbol,
   period,
   onPeriodChange,
+  stored,
 }: {
   exchange: string
   symbol: string
   period: Period
-  onPeriodChange: (p: Period) => void
+  onPeriodChange?: (p: Period) => void
+  /** Show this stored output of a research run instead of running the agent. */
+  stored?: TechnicalOutput
 }) {
   const [overlays, setOverlays] = useState<string[]>(DEFAULT_OVERLAYS)
   const [showMethod, setShowMethod] = useState(false)
@@ -120,9 +124,10 @@ export function TechnicalTab({
     staleTime: TECHNICAL_STALE_MS,
     gcTime: TECHNICAL_STALE_MS,
     retry: false,
+    enabled: !stored,
   })
   const step = useStepLabel(query.isFetching)
-  const out = query.data
+  const out = stored ?? query.data
   const chart = out?.chart_data ?? null
   const currency = out?.security.currency ?? ''
   const missingPanels = chart
@@ -136,7 +141,7 @@ export function TechnicalTab({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodSelector value={period} onChange={onPeriodChange} />
+        {onPeriodChange && <PeriodSelector value={period} onChange={onPeriodChange} />}
         <div className="flex flex-wrap items-center gap-2">
           {out && (
             <>
@@ -160,9 +165,11 @@ export function TechnicalTab({
               )}
             </>
           )}
-          <Button onClick={() => void query.refetch()} loading={query.isFetching}>
-            Run technical analysis
-          </Button>
+          {!stored && (
+            <Button onClick={() => void query.refetch()} loading={query.isFetching}>
+              Run technical analysis
+            </Button>
+          )}
         </div>
       </div>
 
@@ -186,7 +193,7 @@ export function TechnicalTab({
         </Alert>
       )}
 
-      {query.isPending && !query.isError && (
+      {!stored && query.isPending && !query.isError && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-24" />

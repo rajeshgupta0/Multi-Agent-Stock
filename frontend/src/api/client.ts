@@ -1,4 +1,5 @@
 import { authState } from '@/store/auth'
+import { reportService } from '@/store/service'
 import type { ApiErrorBody, TokenResponse } from '@/types/api'
 
 const DEFAULT_API_URL = 'http://localhost:8000/api/v1'
@@ -125,6 +126,7 @@ async function rawRequest<T>(path: string, options: RequestOptions): Promise<T> 
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     })
   } catch (cause) {
+    if (!init.signal?.aborted) reportService('unreachable')
     throw new ApiError({
       status: 0,
       code: 'NETWORK_ERROR',
@@ -139,6 +141,7 @@ async function rawRequest<T>(path: string, options: RequestOptions): Promise<T> 
 
   if (!response.ok) {
     if (isApiErrorBody(payload)) {
+      if (payload.error.code === 'DATABASE_UNAVAILABLE') reportService('database')
       throw new ApiError({
         status: response.status,
         code: payload.error.code,

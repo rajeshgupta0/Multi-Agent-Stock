@@ -376,11 +376,32 @@ def ttm_eps(
     return None, "diluted EPS not available", {}
 
 
+def estimated_eps(data: CompanyFundamentals) -> tuple[float | None, str, dict[str, Any]]:
+    """Fallback when the provider reports no diluted EPS: latest annual net income / current
+    shares outstanding. It ignores dilution and share-count changes, so it is always labelled."""
+    annual = at(data.income_annual.periods, 0)
+    income, shares = item(annual, "net_income"), _shares(data)
+    if annual is None or income is None or shares is None:
+        return None, "diluted EPS not available", {}
+    return (
+        income / shares,
+        f"estimated basic EPS ({label(annual)} net income / current shares; "
+        "diluted EPS not reported)",
+        {"net_income": income, "shares_outstanding": shares},
+    )
+
+
 def pe_ratio(data: CompanyFundamentals, ccy: CurrencyContext) -> MetricValue:
     name, formula = "pe_ratio", "price / TTM diluted EPS"
     price = data.latest_price.value
     eps, basis, eps_inputs = ttm_eps(data.income_quarterly.periods, data.income_annual.periods)
-    inputs: dict[str, Any] = {"price": price, "eps_diluted": eps, "eps_basis": basis, **eps_inputs}
+    key = "eps_diluted"
+    if eps is None:
+        eps, basis, eps_inputs = estimated_eps(data)
+        if eps is not None:
+            key = "eps_estimated"
+            formula = "price / (annual net_income / shares_outstanding)"
+    inputs: dict[str, Any] = {"price": price, key: eps, "eps_basis": basis, **eps_inputs}
     if (problem := ccy.problem()) is not None:
         return missing(name, RATIO, formula, problem, status="invalid_input", inputs=inputs)
     if price is None:
@@ -392,7 +413,7 @@ def pe_ratio(data: CompanyFundamentals, ccy: CurrencyContext) -> MetricValue:
     eps_conv, fx = ccy.to_price_currency(eps)
     inputs.update(fx)
     if fx:
-        inputs["eps_diluted_in_price_currency"] = eps_conv
+        inputs[f"{key}_in_price_currency"] = eps_conv
     return metric(name, price / eps_conv, RATIO, formula, inputs, basis)
 
 

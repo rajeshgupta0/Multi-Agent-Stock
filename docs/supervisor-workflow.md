@@ -84,6 +84,7 @@ A node returns only the keys it changes and never raises.
 | after `understand_request` | company identified: start the agents. Otherwise: end |
 | after `validate_results` | an agent failed and may be retried: `retry_failed_agents`. Failed with no retry left: `mark_unavailable`. All fine: `risk_analysis` |
 | after `risk_analysis` | failed and may be retried: `risk_analysis` again. Otherwise: `identify_conflicts` |
+| after `prepare_consolidated_output` | overall status `completed` or `partial`: `generate_report`. `failed`: end |
 
 The retry limits end both loops. `recursion_limit` (25) is only a safety net: the longest possible
 run takes 23 steps, with the highest retry setting allowed (5).

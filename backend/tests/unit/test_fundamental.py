@@ -10,6 +10,7 @@ import math
 from datetime import date
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from app.agents.common.schemas import SecurityRef
@@ -25,6 +26,9 @@ from app.agents.fundamental.schemas import (
     StatementSet,
 )
 from app.core.markets import Exchange
+from app.providers.registry import ProviderRegistry
+from app.services.fx import fetch_rate
+from tests.fake_providers import FakeProvider
 
 FY25, FY24, FY23 = date(2025, 3, 31), date(2024, 3, 31), date(2023, 3, 31)
 
@@ -399,3 +403,48 @@ async def test_no_statements_at_all() -> None:
     assert out.metric("market_cap").value == pytest.approx(3000.0)  # type: ignore[union-attr]
     assert all(m.value is None for m in out.metrics if m.name != "market_cap")
     assert out.metric("pe_ratio").status == "invalid_input"  # type: ignore[union-attr]  # statement currency unknown
+
+
+def test_pe_falls_back_to_a_labelled_estimate_when_no_eps_is_reported() -> None:
+    data = fixture_company()
+    for key in ("income_annual", "income_quarterly"):
+        for p in data[key].periods:
+            p.items["eps_diluted"] = None
+    company = CompanyFundamentals(**data)
+    pe = by_name(calc.compute_all(company))["pe_ratio"]
+    net_income = company.income_annual.periods[0].items["net_income"]
+    assert net_income is not None and company.shares_outstanding is not None
+    assert company.latest_price.value is not None
+    eps = net_income / company.shares_outstanding
+    assert pe.value == pytest.approx(company.latest_price.value / eps)
+    assert "estimated basic EPS" in (pe.period or "")
+    assert "net_income / shares_outstanding" in pe.formula
+    assert "eps_diluted" not in pe.inputs
+
+
+async def test_fx_rate_is_sourced_dated_and_applied() -> None:
+    frame = pd.DataFrame(
+        {"close": [84.0, 85.0, 99.0]},
+        index=pd.to_datetime(["2025-05-30", "2025-06-02", "2025-06-03"]),
+    )
+    registry = ProviderRegistry([FakeProvider(prices=frame, price_currency="INR")])
+    found = await fetch_rate(registry, "USD", "INR", date(2025, 6, 2))
+    assert found is not None
+    fx, source = found
+    assert (fx.rate, fx.as_of) == (85.0, date(2025, 6, 2))  # never a later rate
+    assert source.source_url and source.as_of_date == fx.as_of
+
+    # a provider answering in another currency is not trusted
+    wrong = ProviderRegistry([FakeProvider(prices=frame, price_currency="EUR")])
+    assert await fetch_rate(wrong, "USD", "INR", date(2025, 6, 2)) is None
+    down = ProviderRegistry([FakeProvider(prices=None)])
+    assert await fetch_rate(down, "USD", "INR", date(2025, 6, 2)) is None
+
+    data = fixture_company()
+    for key in ("income_annual", "income_quarterly", "balance_annual"):
+        data[key].reported_currency = "USD"
+    m = by_name(calc.compute_all(CompanyFundamentals(**data), fx))
+    base = by_name(calc.compute_all(CompanyFundamentals(**fixture_company())))
+    for name in ("pe_ratio", "pb_ratio"):
+        assert m[name].value == pytest.approx((base[name].value or 0) / 85.0, abs=1e-6)
+        assert m[name].inputs["fx_as_of"] == "2025-06-02"

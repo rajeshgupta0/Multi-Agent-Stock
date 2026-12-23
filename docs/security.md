@@ -26,9 +26,11 @@ and how each control is checked. Commands assume the repo root (`make help` list
   stream takes a separate token in its query string. It is issued only to the task owner,
   bound to one user and one task, and lasts 120 seconds. The same middleware that redacts
   credentials (§6) also keeps these tokens out of the logs.
-- **Admin:** `GET /api/v1/health/details` is the only privileged endpoint. Access is by email
-  allowlist (`ADMIN_EMAILS`). Everyone else gets `404` (not `403`), so the endpoint is not
-  revealed.
+- **Admin:** `GET /api/v1/health/details` and `GET /api/v1/admin/metrics` are the only privileged
+  endpoints. Access is by email
+  allowlist (`ADMIN_EMAILS`). Everyone else gets `404` (not `403`), so they are not
+  revealed. The metrics hold counts only, no user data.
+- **Account deletion:** `DELETE /auth/me` needs the password and removes all of the user's rows.
 
 ## 2. Users only see their own data (CLAUDE.md rule 7)
 
@@ -38,7 +40,7 @@ missing row, so IDs cannot be probed. The audit covered every user-owned endpoin
 
 | Endpoint(s) | Owner filter | Isolation test |
 | --- | --- | --- |
-| `GET/POST /watchlist`, `PATCH/DELETE /watchlist/{id}` | `watchlist_items.user_id` | `test_user_data.py::test_watchlist_isolation` |
+| `GET/POST /watchlist`, `PATCH/DELETE /watchlist/{id}` | `saved_stocks.user_id` | `test_user_data.py::test_watchlist_isolation` |
 | `GET/PUT /preferences` | `user_preferences.user_id` | `test_user_data.py::test_preferences_update_and_isolation` |
 | `GET /research`, `GET/DELETE /research/{id}` | `research_tasks.user_id` | `test_user_data.py::test_research_history_isolation` |
 | `POST /research/{id}/rerun`, `/events-token`, `GET /events` | `get_research(user_id, id)` + stream token bound to user and task | `test_research.py::test_user_b_cannot_read_or_stream_user_a_task` |
@@ -69,7 +71,8 @@ errors included):
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` when `HSTS_ENABLED=true` (HTTPS deployments) |
 
 **SPA** (`frontend/src/lib/csp.ts`, served by `vite preview` and, in production, by nginx
-via `deploy/nginx/security-headers.conf`; a unit test keeps the two identical):
+(`deploy/nginx/security-headers.conf`) or Vercel (`frontend/vercel.json`); a unit test keeps the
+three identical):
 
 ```
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
@@ -259,8 +262,8 @@ manually.
   circuit breakers are always per process. Run with Redis when using several gunicorn
   workers.
 - **No CSRF token.** The refresh cookie is `SameSite=Lax`, is used only by
-  `POST /auth/refresh`, and that endpoint returns a token in the body that a cross-site
+  `POST /auth/refresh` and `/auth/logout`, which also refuse a foreign `Origin` header, and refresh returns a token in the body that a cross-site
   page cannot read. All other endpoints use bearer tokens, which browsers never attach
   automatically.
-- **PDF reports need Pango/GTK** (WeasyPrint). They work in the Docker image; on bare
-  Windows the PDF endpoint returns `503 PDF_UNAVAILABLE`.
+- **Report charts need Chrome or Chromium** (kaleido). Without it, or with
+  `REPORT_CHARTS_ENABLED=false`, the PDF is still produced (ReportLab) but without charts.

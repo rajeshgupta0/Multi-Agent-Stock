@@ -475,6 +475,7 @@ export interface FundamentalHistoryRow {
 export interface FundamentalOutput extends AgentOutputBase {
   history: FundamentalHistoryRow[]
   peer_comparison: {
+    basis?: string | null
     peers: {
       symbol: string
       exchange: string

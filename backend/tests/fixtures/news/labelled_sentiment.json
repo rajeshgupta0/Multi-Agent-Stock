@@ -1,0 +1,101 @@
+{
+ "note": "SYNTHETIC TEST DATA. Invented, deliberately clear-cut headlines about invented companies. The labels were assigned when the headlines were written (by the AI coding assistant), before the model was run; they were not reviewed by a finance expert.",
+ "items": [
+  {
+   "text": "Acme Motors reports record quarterly profit as deliveries rise 18%",
+   "label": "positive"
+  },
+  {
+   "text": "Northwind Bank cuts full-year guidance after loan losses climb",
+   "label": "negative"
+  },
+  {
+   "text": "Globex shares fall 12% after regulator opens accounting probe",
+   "label": "negative"
+  },
+  {
+   "text": "Initech wins five-year cloud contract with national rail operator",
+   "label": "positive"
+  },
+  {
+   "text": "Umbra Foods to hold its annual general meeting on 14 August",
+   "label": "neutral"
+  },
+  {
+   "text": "Hooli raises dividend by 10% on strong cash flow",
+   "label": "positive"
+  },
+  {
+   "text": "Vandelay Industries recalls 40,000 heaters over fire risk",
+   "label": "negative"
+  },
+  {
+   "text": "Contoso appoints Maria Lopez as chief financial officer",
+   "label": "neutral"
+  },
+  {
+   "text": "Stark Textiles returns to profit after two years of losses",
+   "label": "positive"
+  },
+  {
+   "text": "Wayne Logistics to close two warehouses and lay off 900 staff",
+   "label": "negative"
+  },
+  {
+   "text": "Tyrell Pharma receives approval for its asthma inhaler",
+   "label": "positive"
+  },
+  {
+   "text": "Soylent Chemicals fined 25 million for emissions breach",
+   "label": "negative"
+  },
+  {
+   "text": "Wonka Confectionery publishes its annual report for 2025",
+   "label": "neutral"
+  },
+  {
+   "text": "Pied Piper revenue misses analyst estimates as customers delay orders",
+   "label": "negative"
+  },
+  {
+   "text": "Cyberdyne completes acquisition of sensor maker Optiq",
+   "label": "neutral"
+  },
+  {
+   "text": "Oceanic Airlines passenger numbers rise for the sixth straight month",
+   "label": "positive"
+  },
+  {
+   "text": "Gringotts credit rating downgraded to junk",
+   "label": "negative"
+  },
+  {
+   "text": "Aperture Labs moves its registered office to Pune",
+   "label": "neutral"
+  },
+  {
+   "text": "Massive Dynamic narrows its loss and lifts margins",
+   "label": "positive"
+  },
+  {
+   "text": "Dunder Paper defaults on a bond interest payment",
+   "label": "negative"
+  },
+  {
+   "text": "Monarch Steel changes its financial year end to December",
+   "label": "neutral"
+  },
+  {
+   "text": "Sirius Telecom adds two million subscribers, beating its own target",
+   "label": "positive"
+  },
+  {
+   "text": "Weyland Mining halts production after a fatal accident",
+   "label": "negative"
+  },
+  {
+   "text": "Prestige Hotels lists its shares on a second exchange",
+   "label": "neutral"
+  }
+ ]
+}
