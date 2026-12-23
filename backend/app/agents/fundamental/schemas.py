@@ -80,6 +80,7 @@ class FundamentalInput(AgentInputBase, CompanyFundamentals):
     model_config = ConfigDict(extra="forbid")
 
     peers: list[CompanyFundamentals] = Field(default_factory=list)
+    peer_basis: str | None = None
     fx: FxConversion | None = None
 
 
@@ -105,9 +106,11 @@ class PeerRow(BaseModel):
     exchange: str
     name: str | None = None
     metrics: dict[str, float | None]
+    provenance: Provenance | None = None  # the statements behind the ratios
 
 
 class PeerComparison(BaseModel):
+    basis: str | None = None  # how the peers were chosen
     peers: list[PeerRow] = Field(default_factory=list)
     peers_with_data: dict[str, int] = Field(default_factory=dict)
     company: dict[str, float | None] = Field(default_factory=dict)

@@ -172,6 +172,7 @@ def peer_comparison(
                 exchange=peer.security.exchange.value,
                 name=peer.profile.name if peer.profile else None,
                 metrics={k: values.get(k) for k in PEER_METRICS},
+                provenance=peer.income_annual.provenance or peer.income_quarterly.provenance,
             )
         )
     medians: dict[str, float | None] = {}
@@ -203,6 +204,7 @@ def peer_comparison(
         missing = [k for k in PEER_METRICS if k not in enough]
         note = f"Fewer than {MIN_PEERS} peers have data for: {', '.join(missing)}."
     return PeerComparison(
+        basis=inp.peer_basis,
         peers=rows,
         peers_with_data=counts,
         company={k: by_name.get(k) for k in PEER_METRICS},

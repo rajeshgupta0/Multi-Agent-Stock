@@ -444,6 +444,18 @@
     "latest_price": {
       "$ref": "#/$defs/LatestPrice"
     },
+    "peer_basis": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Peer Basis"
+    },
     "peers": {
       "items": {
         "$ref": "#/$defs/CompanyFundamentals"

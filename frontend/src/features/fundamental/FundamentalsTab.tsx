@@ -78,7 +78,7 @@ function Peers({ out }: { out: FundamentalOutput }) {
   return (
     <>
       <Table
-        caption={`Compared with ${pc.peers.length} peer(s): ${pc.peers.map((p) => p.symbol).join(', ') || 'none'}`}
+        caption={`Compared with ${pc.peers.length} peer(s): ${pc.peers.map((p) => p.symbol).join(', ') || 'none'}${pc.basis ? `. Chosen by: ${pc.basis}` : ''}`}
         rows={keys}
         rowKey={(k) => k}
         columns={[

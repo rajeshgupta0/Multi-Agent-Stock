@@ -278,6 +278,10 @@ def fundamental_analysis(out: FundamentalOutput, book: SourceBook) -> Section:
     peers = _peer_table(out)
     if peers:
         tables.append(peers)
+        pc = out.peer_comparison
+        symbols = ", ".join(p.symbol for p in pc.peers) if pc else ""
+        basis = f" (chosen by: {pc.basis})" if pc and pc.basis else ""
+        st.append(_say("fact", "Peer comparison", f"Compared with {symbols}{basis}.", book.peers))
     else:
         note = out.peer_comparison.note if out.peer_comparison else None
         reason = note or "no peer companies with stored statements in the same industry"

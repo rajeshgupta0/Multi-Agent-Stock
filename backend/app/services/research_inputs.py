@@ -69,7 +69,7 @@ async def fundamental_input(
 ) -> tuple[FundamentalInput, CompanyFundamentals, list[CompanyFundamentals]]:
     company = await agent_inputs.company_fundamentals(db, registry, security)
     industry = company.profile.industry if company.profile else None
-    peer_securities = await agent_inputs.find_peers(db, security, industry, peers)
+    peer_securities, basis = await agent_inputs.find_peers(db, security, industry, peers)
     peer_data = [await agent_inputs.company_fundamentals(db, registry, p) for p in peer_securities]
     if fx is None:
         fx, source = await statement_fx(registry, company)
@@ -79,6 +79,7 @@ async def fundamental_input(
         **company.model_dump(),
         analysis_period=period,
         peers=[p.model_dump() for p in peer_data],  # type: ignore[misc]
+        peer_basis=basis,
         fx=fx,
     )
     return agent_input, company, peer_data

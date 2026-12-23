@@ -472,7 +472,7 @@ class RiskAgent(BaseAgent[RiskInput, RiskOutput]):
                                 id=f"unverified_event_{e.cluster_id}",
                                 category="event",
                                 severity="low",
-                                title=f"Unverified report: {e.event_type.replace('_', ' ')}",
+                                title=f"Could not be verified: {e.event_type.replace('_', ' ')}",
                                 detail=f"'{e.title}': " + "; ".join(e.unverified_reasons) + ".",
                                 evidence=[s.url for s in e.sources],
                             )

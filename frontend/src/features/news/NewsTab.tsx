@@ -230,8 +230,8 @@ function EventCard({ e }: { e: CorporateEvent }) {
           {e.official_confirmed ? 'Official' : 'Media only'}
         </Badge>
         {e.has_conflicts && <Badge tone="red">Conflicting reports</Badge>}
-        {e.verification === 'unverified' && !e.has_conflicts && (
-          <Badge tone="amber">Unverified</Badge>
+        {e.verification === 'unverified' && (
+          <Badge tone="amber">Could not be verified</Badge>
         )}
         <span className="text-xs text-slate-600 dark:text-slate-400">
           {e.confirmation} · first reported {formatDateTime(e.earliest_published_at)}

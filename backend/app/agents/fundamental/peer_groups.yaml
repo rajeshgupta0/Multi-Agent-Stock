@@ -1,0 +1,17 @@
+# Comparable companies, used when fewer than two companies of the same industry are stored.
+# Names only: every figure still comes from the data provider. Chosen by the project, not by an
+# official classification. India: the same ticker on the exchange of the researched listing
+# (NSE or BSE). US: ticker:exchange.
+india:
+  IT services: [TCS, INFY, HCLTECH, WIPRO, TECHM]
+  Banks: [HDFCBANK, ICICIBANK, SBIN, KOTAKBANK, AXISBANK]
+  Oil and gas: [RELIANCE, ONGC, IOC, BPCL]
+  Vehicles: [MARUTI, M&M, BAJAJ-AUTO, EICHERMOT, HEROMOTOCO]
+  Pharmaceuticals: [SUNPHARMA, CIPLA, DRREDDY, LUPIN]
+  Consumer goods: [HINDUNILVR, ITC, NESTLEIND, BRITANNIA, DABUR]
+us:
+  Large technology companies: ["AAPL:NASDAQ", "MSFT:NASDAQ", "GOOGL:NASDAQ", "META:NASDAQ"]
+  Semiconductors: ["NVDA:NASDAQ", "AMD:NASDAQ", "INTC:NASDAQ", "QCOM:NASDAQ"]
+  Banks: ["JPM:NYSE", "BAC:NYSE", "WFC:NYSE", "C:NYSE"]
+  Oil and gas: ["XOM:NYSE", "CVX:NYSE", "COP:NYSE"]
+  Pharmaceuticals: ["PFE:NYSE", "MRK:NYSE", "LLY:NYSE", "JNJ:NYSE"]

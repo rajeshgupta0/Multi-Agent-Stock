@@ -1520,6 +1520,18 @@
     },
     "PeerComparison": {
       "properties": {
+        "basis": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Basis"
+        },
         "company": {
           "additionalProperties": {
             "anyOf": [
@@ -1622,6 +1634,17 @@
           ],
           "default": null,
           "title": "Name"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Provenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "symbol": {
           "title": "Symbol",

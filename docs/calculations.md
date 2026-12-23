@@ -188,8 +188,10 @@ compares the latest value with the previous one using the relative change
   debt-to-equity)
 - `n/a` when a value is missing; OCF/NI reports only the change.
 
-**Peer comparison.** Peers are either the ones the caller names (up to 5) or securities whose
-stored profile has the same industry. They go through exactly the same functions, each in its
+**Peer comparison.** Peers are the ones the caller names (up to 5); else companies in the same
+currency whose stored profile has the same industry; else, when fewer than two are stored, the
+project's own short list (`app/agents/fundamental/peer_groups.yaml`, names only). The same company
+on another exchange never counts. The report says how the peers were chosen. They go through exactly the same functions, each in its
 own currencies. The comparison covers P/E, P/B, gross/operating/net margin, ROE, D/E, current
 ratio and revenue growth.
 
@@ -289,7 +291,7 @@ Implementation: `backend/app/agents/news_sentiment/` (`analysis.py`, `events.py`
 | Deal-value conflict (rule) | amounts with a currency marker ($, US$, ₹, Rs, INR, USD, €, £) are extracted with scale words (thousand, lakh, million, crore, billion, trillion); within one currency, two or more sources whose stated amounts share no common value (1% tolerance) conflict. Different currencies are never compared |
 | Source reliability | official announcement / regulatory filing: high; news with relevance ≥ 0.8: medium; otherwise low |
 | Corporate event | one per de-duplication cluster that has an official source or at least one taxonomy event other than `other`; type = most frequent such event (`other` if none). Media-only clusters with no detected event stay in the article list only |
-| Unverified event | sources disagree, or the only source is a low-reliability news item |
+| Event that could not be verified | sources disagree, or the only source is a low-reliability news item |
 
 Worked example (unit test): ages 0, 7, 14 days with labels +1, −1, 0 → weights 1, 0.5, 0.25 →
 score (1 − 0.5 + 0) / 1.75 = 0.2857.

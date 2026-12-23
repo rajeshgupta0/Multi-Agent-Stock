@@ -7,13 +7,17 @@ data gap in the output) rather than failing the whole run.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 import structlog
+import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.common.schemas import Provenance, SecurityRef
+from app.agents.fundamental.analysis import MIN_PEERS
 from app.agents.fundamental.schemas import (
     CompanyFundamentals,
     LatestPrice,
@@ -32,6 +36,7 @@ from app.services import fundamentals, prices, search_service
 logger = structlog.get_logger(__name__)
 
 MAX_PEERS = 5
+PEER_FILE = Path(__file__).resolve().parents[1] / "agents" / "fundamental" / "peer_groups.yaml"
 # Window searched for the latest valid close (1Y is usually already cached by the Overview).
 PRICE_LOOKBACK_FOR_LATEST = "1Y"
 
@@ -172,29 +177,60 @@ async def find_peers(
     security: Security,
     industry: str | None,
     explicit: list[tuple[str, str]] | None = None,
-) -> list[Security]:
-    """Explicit peers first; else securities whose stored profile has the same industry."""
+) -> tuple[list[Security], str | None]:
+    """(peers, how they were chosen): the caller's; else companies in the same currency whose
+    stored profile has the same industry; else, with fewer than two of those, the fixed list."""
     out: list[Security] = []
     if explicit:
         for exchange, symbol in explicit[:MAX_PEERS]:
             peer = await search_service.get_security(db, symbol, Exchange(exchange))
             if peer is not None and peer.security_id != security.security_id:
                 out.append(peer)
-        return out
-    if not industry:
-        return out
+        return out, "chosen by the user"
     result = await db.execute(
         select(Security)
         .join(CompanyProfileRow, CompanyProfileRow.security_id == Security.security_id)
         .where(
             CompanyProfileRow.industry == industry,
-            Security.security_id != security.security_id,
+            Security.currency == security.currency,
+            # The same company on another exchange is not a peer.
+            Security.symbol != security.symbol,
+            Security.name != security.name,
             Security.is_active.is_(True),
         )
         .order_by(CompanyProfileRow.market_cap.desc().nulls_last())
         .limit(MAX_PEERS)
     )
-    return list(result.scalars().all())
+    out = list(result.scalars().all()) if industry else []
+    if len(out) >= MIN_PEERS:
+        return out, "same industry in the provider's company profiles"
+    listed = []
+    for symbol, exchange in fixed_peers(security.symbol, Exchange(security.exchange)):
+        peer = await search_service.get_security(db, symbol, exchange)
+        if peer is not None:
+            listed.append(peer)
+    if len(listed) >= MIN_PEERS:
+        return listed[:MAX_PEERS], "the app's fixed list of comparable companies"
+    return out, None
+
+
+@lru_cache
+def _peer_groups() -> dict[str, dict[str, list[str]]]:
+    data = yaml.safe_load(PEER_FILE.read_text(encoding="utf-8"))
+    return {market: {name: list(v) for name, v in g.items()} for market, g in data.items()}
+
+
+def fixed_peers(symbol: str, exchange: Exchange) -> list[tuple[str, Exchange]]:
+    groups: list[list[tuple[str, Exchange]]]
+    if exchange in (Exchange.NSE, Exchange.BSE):
+        groups = [[(s, exchange) for s in g] for g in _peer_groups()["india"].values()]
+    else:
+        groups = [
+            [(s.split(":")[0], Exchange(s.split(":")[1])) for s in g]
+            for g in _peer_groups()["us"].values()
+        ]
+    own = (symbol, exchange)
+    return [p for g in groups if own in g for p in g if p != own]
 
 
 def now_utc() -> datetime:

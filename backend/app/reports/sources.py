@@ -29,6 +29,7 @@ class SourceBook:
         self.market: list[str] = []
         self.rates: list[str] = []  # exchange rates used to convert statement values
         self.statements: list[str] = []
+        self.peers: list[str] = []
         self.profile: list[str] = []
         self.benchmark: list[str] = []
         self.by_url: dict[str, str] = {}
@@ -104,6 +105,20 @@ class SourceBook:
                         self._remember(self.statements, self._provenance(p, "financial_statement"))
                 else:
                     self._remember(self.market, self._provenance(p, "market_data"))
+        comparison = doc.fundamental.peer_comparison if doc.fundamental else None
+        for peer in comparison.peers if comparison else []:
+            if found := peer.provenance:
+                title = f"{KIND_TITLE['financial_statement']}: {peer.symbol} ({peer.exchange})"
+                self._remember(
+                    self.peers,
+                    self.add(
+                        "financial_statement",
+                        found.source,
+                        title,
+                        found.source_url,
+                        found.retrieved_at,
+                    ),
+                )
         if profile and profile.source and profile.retrieved_at and not self.profile:
             url = next((p.source_url for p in doc.provenance if p.source == profile.source), None)
             entry = Provenance(
